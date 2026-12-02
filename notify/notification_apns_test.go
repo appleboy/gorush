@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -678,6 +679,55 @@ func TestAPNSClientProdHost(t *testing.T) {
 	err = InitAPNSClient(context.Background(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
+}
+
+func TestGetApnsClientDoesNotMutateSharedClient(t *testing.T) {
+	cfg, _ := config.LoadConf()
+
+	cfg.Ios.Enabled = true
+	cfg.Ios.KeyPath = testKeyPath
+	require.NoError(t, InitAPNSClient(context.Background(), cfg))
+	require.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
+
+	tests := []struct {
+		name       string
+		production bool
+		req        PushNotification
+		want       string
+	}{
+		{"request production", false, PushNotification{Production: true}, apns2.HostProduction},
+		{"request development", true, PushNotification{Development: true}, apns2.HostDevelopment},
+		{"config production", true, PushNotification{}, apns2.HostProduction},
+		{"config development", false, PushNotification{}, apns2.HostDevelopment},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg.Ios.Production = tt.production
+			client := getApnsClient(cfg, &tt.req)
+			assert.Equal(t, tt.want, client.Host)
+			assert.Same(t, ApnsClient.HTTPClient, client.HTTPClient)
+			assert.Equal(
+				t,
+				apns2.HostDevelopment,
+				ApnsClient.Host,
+				"shared client host must not change",
+			)
+		})
+	}
+
+	// mix production and development requests across goroutines; -race catches shared writes
+	var wg sync.WaitGroup
+	for i := range 50 {
+		wg.Go(func() {
+			req := &PushNotification{Production: i%2 == 0, Development: i%2 == 1}
+			want := apns2.HostDevelopment
+			if req.Production {
+				want = apns2.HostProduction
+			}
+			assert.Equal(t, want, getApnsClient(cfg, req).Host)
+		})
+	}
+	wg.Wait()
 }
 
 func TestAPNSClientInvaildToken(t *testing.T) {

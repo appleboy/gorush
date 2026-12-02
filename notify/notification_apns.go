@@ -452,20 +452,25 @@ func GetIOSNotification(req *PushNotification) *apns2.Notification {
 	return notification
 }
 
-func getApnsClient(cfg *config.ConfYaml, req *PushNotification) (client *apns2.Client) {
+// getApnsClient returns a copy of ApnsClient with Host set for this request.
+// apns2's Production() and Development() change the client they are called on,
+// and every request shares ApnsClient, so we set Host on a copy instead.
+// The copy keeps the same HTTP client and token, so connections are reused.
+func getApnsClient(cfg *config.ConfYaml, req *PushNotification) *apns2.Client {
+	client := *ApnsClient
+
 	switch {
 	case req.Production:
-		client = ApnsClient.Production()
+		client.Host = apns2.HostProduction
 	case req.Development:
-		client = ApnsClient.Development()
+		client.Host = apns2.HostDevelopment
+	case cfg.Ios.Production:
+		client.Host = apns2.HostProduction
 	default:
-		if cfg.Ios.Production {
-			client = ApnsClient.Production()
-		} else {
-			client = ApnsClient.Development()
-		}
+		client.Host = apns2.HostDevelopment
 	}
-	return client
+
+	return &client
 }
 
 // PushToIOS provide send notification to APNs server.
@@ -493,7 +498,10 @@ Retry:
 	notification := GetIOSNotification(req)
 	client := getApnsClient(cfg, req)
 
-	var wg sync.WaitGroup
+	var (
+		wg sync.WaitGroup
+		mu sync.Mutex // protects resp.Logs and newTokens
+	)
 	for _, token := range req.Tokens {
 		// occupy push slot
 		MaxConcurrentIOSPushes <- struct{}{}
@@ -512,14 +520,17 @@ Retry:
 
 				// apns server error
 				errLog := logPush(cfg, core.FailedPush, token, req, err)
-				resp.Logs = append(resp.Logs, errLog)
 
 				status.StatStorage.AddIosError(1)
+
+				mu.Lock()
+				resp.Logs = append(resp.Logs, errLog)
 				// We should retry only "retryable" statuses. More info about response:
 				// See https://apple.co/3AdNane (Handling Notification Responses from APNs)
 				if res != nil && res.StatusCode >= http.StatusInternalServerError {
 					newTokens = append(newTokens, token)
 				}
+				mu.Unlock()
 			}
 
 			if res != nil && res.Sent() {
