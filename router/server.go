@@ -287,50 +287,50 @@ func handleNotification(
 	req notify.RequestPush,
 	q *queue.Queue,
 ) (int, []logx.LogPushEntry) {
-	if cfg.Core.Sync && !core.IsLocalQueue(core.Queue(cfg.Queue.Engine)) {
-		cfg.Core.Sync = false
-	}
+	// Sync mode only works with the local queue. Keep the result in a local
+	// variable because every request shares cfg.
+	isLocalSync := core.IsLocalQueue(core.Queue(cfg.Queue.Engine)) && cfg.Core.Sync
 
 	notifications := filterEnabledNotifications(cfg, req.Notifications)
-	isLocalSync := core.IsLocalQueue(core.Queue(cfg.Queue.Engine)) && cfg.Core.Sync
 
 	var (
 		count int
 		wg    sync.WaitGroup
+		mu    sync.Mutex
 		logs  = make([]logx.LogPushEntry, 0)
 	)
 
-	for _, notification := range notifications {
-		if cfg.Core.Sync {
-			wg.Add(1)
-		}
+	appendLogs := func(entries []logx.LogPushEntry) {
+		mu.Lock()
+		logs = append(logs, entries...)
+		mu.Unlock()
+	}
 
+	for _, notification := range notifications {
 		if isLocalSync {
-			func(msg *notify.PushNotification, cfg *config.ConfYaml) {
-				if err := q.QueueTask(func(ctx context.Context) error {
-					defer wg.Done()
-					resp, err := notify.SendNotification(ctx, msg, cfg)
-					if err != nil {
-						return err
-					}
-					logs = append(logs, resp.Logs...)
-					return nil
-				}); err != nil {
-					logx.LogError.Error(err)
+			wg.Add(1)
+			if err := q.QueueTask(func(ctx context.Context) error {
+				defer wg.Done()
+				resp, err := notify.SendNotification(ctx, notification, cfg)
+				if err != nil {
+					return err
 				}
-			}(notification, cfg)
+				appendLogs(resp.Logs)
+				return nil
+			}); err != nil {
+				// QueueTask failed, so the task won't run and won't call wg.Done
+				wg.Done()
+				logx.LogError.Error(err)
+				appendLogs(markFailedNotification(cfg, notification, "max capacity reached"))
+			}
 		} else if err := q.Queue(notification); err != nil {
-			resp := markFailedNotification(cfg, notification, "max capacity reached")
-			logs = append(logs, resp...)
-			wg.Done()
+			appendLogs(markFailedNotification(cfg, notification, "max capacity reached"))
 		}
 
 		count += countNotificationTargets(notification)
 	}
 
-	if cfg.Core.Sync {
-		wg.Wait()
-	}
+	wg.Wait()
 
 	status.StatStorage.AddTotalCount(int64(count))
 
