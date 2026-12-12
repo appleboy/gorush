@@ -217,9 +217,9 @@ func handleCLINotification(ctx context.Context, cfg *config.ConfYaml, opts *app.
 // agent is in an unhealthy state.
 func pinger(ctx context.Context, cfg *config.ConfYaml) error {
 	transport := &http.Transport{
-		Dial: (&net.Dialer{
+		DialContext: (&net.Dialer{
 			Timeout: 5 * time.Second,
-		}).Dial,
+		}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
 	}
 	client := &http.Client{

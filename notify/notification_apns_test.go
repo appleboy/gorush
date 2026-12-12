@@ -1029,7 +1029,7 @@ func TestLiveActivityPushToStart(t *testing.T) {
 	assert.Equal(t, "com.example.app.push-type.liveactivity", notification.Topic)
 
 	dump, err := json.Marshal(notification.Payload)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	gotEvent, _ := jsonparser.GetString(dump, "aps", "event")
 	gotAttributesType, _ := jsonparser.GetString(dump, "aps", "attributes-type")
