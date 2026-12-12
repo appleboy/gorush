@@ -312,16 +312,15 @@ func handleNotification(
 			if err := q.QueueTask(func(ctx context.Context) error {
 				defer wg.Done()
 				resp, err := notify.SendNotification(ctx, notification, cfg)
-				if err != nil {
-					return err
+				// keep partial logs even on error (e.g. HMS returns resp and err)
+				if resp != nil {
+					appendLogs(resp.Logs)
 				}
-				appendLogs(resp.Logs)
-				return nil
+				return err
 			}); err != nil {
 				// QueueTask failed, so the task won't run and won't call wg.Done
 				wg.Done()
-				logx.LogError.Error(err)
-				appendLogs(markFailedNotification(cfg, notification, "max capacity reached"))
+				appendLogs(markFailedNotification(cfg, notification, err.Error()))
 			}
 		} else if err := q.Queue(notification); err != nil {
 			appendLogs(markFailedNotification(cfg, notification, "max capacity reached"))
