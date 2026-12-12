@@ -164,7 +164,7 @@ func InitAPNSClient(ctx context.Context, cfg *config.ConfYaml) error {
 		return err
 	}
 
-	if h2Transport, ok := ApnsClient.HTTPClient.Transport.(*http2.Transport); ok {
+	if h2Transport, ok := ApnsClient.HTTPClient.Transport.(*http2.Transport); ok { //nolint:staticcheck // used by apns2
 		configureHTTP2ConnHealthCheck(h2Transport)
 	}
 
@@ -200,12 +200,12 @@ func newApnsClient(cfg *config.ConfYaml, certificate tls.Certificate) (*apns2.Cl
 
 	transport := &http.Transport{
 		TLSClientConfig: tlsConfig,
-		DialTLS:         DialTLS(tlsConfig),
+		DialTLS:         DialTLS(tlsConfig), //nolint:staticcheck // public non-context hook
 		Proxy:           http.DefaultTransport.(*http.Transport).Proxy,
 		IdleConnTimeout: idleConnTimeout,
 	}
 
-	h2Transport, err := http2.ConfigureTransports(transport)
+	h2Transport, err := http2.ConfigureTransports(transport) //nolint:staticcheck // used by apns2
 	if err != nil {
 		return nil, err
 	}
@@ -231,12 +231,12 @@ func newApnsTokenClient(cfg *config.ConfYaml, token *token.Token) (*apns2.Client
 	}
 
 	transport := &http.Transport{
-		DialTLS:         DialTLS(nil),
+		DialTLS:         DialTLS(nil), //nolint:staticcheck // public non-context hook
 		Proxy:           http.DefaultTransport.(*http.Transport).Proxy,
 		IdleConnTimeout: idleConnTimeout,
 	}
 
-	h2Transport, err := http2.ConfigureTransports(transport)
+	h2Transport, err := http2.ConfigureTransports(transport) //nolint:staticcheck // used by apns2
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +248,7 @@ func newApnsTokenClient(cfg *config.ConfYaml, token *token.Token) (*apns2.Client
 	return client, nil
 }
 
+//nolint:staticcheck // apns2 exposes *http2.Transport; migrate when apns2 moves to net/http HTTP2
 func configureHTTP2ConnHealthCheck(h2Transport *http2.Transport) {
 	h2Transport.ReadIdleTimeout = 1 * time.Second
 	h2Transport.PingTimeout = 1 * time.Second
