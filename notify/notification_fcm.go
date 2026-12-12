@@ -210,7 +210,9 @@ func GetAndroidNotification(req *PushNotification) []*messaging.Message {
 
 	for _, token := range req.Tokens {
 		msg := buildFCMMessage(req, data)
-		msg.Token = token
+		// Clients send FCM registration tokens, not Firebase Installation IDs (Fid),
+		// so keep using Token to preserve backward compatibility.
+		msg.Token = token //nolint:staticcheck // SA1019: Fid is a different identifier
 		messages = append(messages, msg)
 	}
 
