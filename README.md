@@ -334,7 +334,7 @@ go install github.com/appleboy/gorush@master
 
 ### Build from Source
 
-**Requirements**: [Go 1.25+](https://go.dev/dl/), [Git](http://git-scm.com/)
+**Requirements**: [Go 1.26+](https://go.dev/dl/), [Git](http://git-scm.com/)
 
 ```bash
 git clone https://github.com/appleboy/gorush.git
@@ -1249,7 +1249,7 @@ command = "make build_linux_lambda"
 functions = "release/linux/lambda"
 
 [build.environment]
-GO_VERSION = "1.24"
+GO_VERSION = "1.26.12"
 
 [[redirects]]
 from = "/*"
