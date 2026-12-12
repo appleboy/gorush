@@ -21,9 +21,9 @@ var (
 	MaxConcurrentIOSPushes chan struct{}
 
 	transport = &http.Transport{
-		Dial: (&net.Dialer{
+		DialContext: (&net.Dialer{
 			Timeout: 5 * time.Second,
-		}).Dial,
+		}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
 		MaxIdleConns:        5,
 		MaxIdleConnsPerHost: 5,
