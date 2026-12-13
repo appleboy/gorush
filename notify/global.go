@@ -3,6 +3,7 @@ package notify
 import (
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/appleboy/go-fcm"
@@ -13,6 +14,8 @@ import (
 var (
 	// ApnsClient is apns client
 	ApnsClient *apns2.Client
+	// apnsClientMu guards replacing ApnsClient while push workers read it.
+	apnsClientMu sync.RWMutex
 	// FCMClient is apns client
 	FCMClient *fcm.Client
 	// HMSClient is Huawei push client

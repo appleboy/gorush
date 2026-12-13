@@ -54,44 +54,40 @@ func TestPushToAndroidWrongToken(t *testing.T) {
 	assert.Len(t, resp.Logs, 2)
 }
 
-func TestPushToAndroidRightTokenForJSONLog(t *testing.T) {
+// assertPushToAndroidTestToken pushes to FCM_TEST_TOKEN using the given log
+// format. The test token is a well-formed but unregistered FCM token (the
+// router tests rely on this too), so FCM accepts the request and reports one
+// per-token failure, which must be returned as a single failed-push log.
+func assertPushToAndroidTestToken(t *testing.T, logFormat string) {
+	t.Helper()
+
 	cfg, _ := config.LoadConf()
 
 	cfg.Android.Enabled = true
 	cfg.Android.Credential = os.Getenv("FCM_CREDENTIAL")
-	// log for json
-	cfg.Log.Format = "json"
-
-	androidToken := os.Getenv("FCM_TEST_TOKEN")
+	cfg.Log.Format = logFormat
 
 	req := &PushNotification{
-		Tokens:   []string{androidToken},
+		Tokens:   []string{os.Getenv("FCM_TEST_TOKEN")},
 		Platform: core.PlatFormAndroid,
 		Message:  "Welcome",
 	}
 
 	resp, err := PushToAndroid(t.Context(), req, cfg)
 	require.NoError(t, err)
-	assert.Empty(t, resp.Logs)
+	require.Len(t, resp.Logs, 1)
+	assert.Equal(t, core.FailedPush, resp.Logs[0].Type)
+	assert.Equal(t, "android", resp.Logs[0].Platform)
+	assert.Equal(t, "Welcome", resp.Logs[0].Message)
+	assert.NotEmpty(t, resp.Logs[0].Error)
+}
+
+func TestPushToAndroidRightTokenForJSONLog(t *testing.T) {
+	assertPushToAndroidTestToken(t, "json")
 }
 
 func TestPushToAndroidRightTokenForStringLog(t *testing.T) {
-	cfg, _ := config.LoadConf()
-
-	cfg.Android.Enabled = true
-	cfg.Android.Credential = os.Getenv("FCM_CREDENTIAL")
-
-	androidToken := os.Getenv("FCM_TEST_TOKEN")
-
-	req := &PushNotification{
-		Tokens:   []string{androidToken},
-		Platform: core.PlatFormAndroid,
-		Message:  "Welcome",
-	}
-
-	resp, err := PushToAndroid(t.Context(), req, cfg)
-	require.NoError(t, err)
-	assert.Empty(t, resp.Logs)
+	assertPushToAndroidTestToken(t, "string")
 }
 
 func TestFCMMessage(t *testing.T) {

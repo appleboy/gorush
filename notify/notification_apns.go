@@ -153,10 +153,11 @@ func InitAPNSClient(ctx context.Context, cfg *config.ConfYaml) error {
 		return err
 	}
 
+	var client *apns2.Client
 	if ext == dotP8 {
-		ApnsClient, err = createAPNSClientWithToken(cfg, authKey)
+		client, err = createAPNSClientWithToken(cfg, authKey)
 	} else {
-		ApnsClient, err = newApnsClient(cfg, certificateKey)
+		client, err = newApnsClient(cfg, certificateKey)
 	}
 
 	if err != nil {
@@ -164,9 +165,14 @@ func InitAPNSClient(ctx context.Context, cfg *config.ConfYaml) error {
 		return err
 	}
 
-	if h2Transport, ok := ApnsClient.HTTPClient.Transport.(*http2.Transport); ok { //nolint:staticcheck // used by apns2
+	if h2Transport, ok := client.HTTPClient.Transport.(*http2.Transport); ok { //nolint:staticcheck // used by apns2
 		configureHTTP2ConnHealthCheck(h2Transport)
 	}
+
+	// Workers may be reading ApnsClient in getApnsClient while it is replaced.
+	apnsClientMu.Lock()
+	ApnsClient = client
+	apnsClientMu.Unlock()
 
 	doOnce.Do(func() {
 		MaxConcurrentIOSPushes = make(chan struct{}, cfg.Ios.MaxConcurrentPushes)
@@ -458,7 +464,9 @@ func GetIOSNotification(req *PushNotification) *apns2.Notification {
 // and every request shares ApnsClient, so we set Host on a copy instead.
 // The copy keeps the same HTTP client and token, so connections are reused.
 func getApnsClient(cfg *config.ConfYaml, req *PushNotification) *apns2.Client {
+	apnsClientMu.RLock()
 	client := *ApnsClient
+	apnsClientMu.RUnlock()
 
 	switch {
 	case req.Production:
