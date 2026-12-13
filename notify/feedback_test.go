@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +24,7 @@ func TestEmptyFeedbackURL(t *testing.T) {
 	}
 
 	err := DispatchFeedback(
-		context.Background(),
+		t.Context(),
 		logEntry,
 		cfg.Core.FeedbackURL,
 		cfg.Core.FeedbackTimeout,
@@ -47,7 +46,7 @@ func TestHTTPErrorInFeedbackCall(t *testing.T) {
 	}
 
 	err := DispatchFeedback(
-		context.Background(),
+		t.Context(),
 		logEntry,
 		cfg.Core.FeedbackURL,
 		cfg.Core.FeedbackTimeout,
@@ -92,7 +91,7 @@ func TestSuccessfulFeedbackCall(t *testing.T) {
 	}
 
 	err := DispatchFeedback(
-		context.Background(),
+		t.Context(),
 		logEntry,
 		cfg.Core.FeedbackURL,
 		cfg.Core.FeedbackTimeout,

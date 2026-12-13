@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"context"
 	"os"
 	"reflect"
 	"testing"
@@ -30,7 +29,7 @@ func TestMissingKeyForInitFCMClient(t *testing.T) {
 	cfg, _ := config.LoadConf()
 	cfg.Android.Credential = ""
 	cfg.Android.KeyPath = ""
-	client, err := InitFCMClient(context.Background(), cfg)
+	client, err := InitFCMClient(t.Context(), cfg)
 
 	assert.Nil(t, client)
 	require.Error(t, err)
@@ -50,7 +49,7 @@ func TestPushToAndroidWrongToken(t *testing.T) {
 	}
 
 	// Android Success count: 0, Failure count: 2
-	resp, err := PushToAndroid(context.Background(), req, cfg)
+	resp, err := PushToAndroid(t.Context(), req, cfg)
 	require.NoError(t, err)
 	assert.Len(t, resp.Logs, 2)
 }
@@ -71,7 +70,7 @@ func TestPushToAndroidRightTokenForJSONLog(t *testing.T) {
 		Message:  "Welcome",
 	}
 
-	resp, err := PushToAndroid(context.Background(), req, cfg)
+	resp, err := PushToAndroid(t.Context(), req, cfg)
 	require.NoError(t, err)
 	assert.Empty(t, resp.Logs)
 }
@@ -90,7 +89,7 @@ func TestPushToAndroidRightTokenForStringLog(t *testing.T) {
 		Message:  "Welcome",
 	}
 
-	resp, err := PushToAndroid(context.Background(), req, cfg)
+	resp, err := PushToAndroid(t.Context(), req, cfg)
 	require.NoError(t, err)
 	assert.Empty(t, resp.Logs)
 }
