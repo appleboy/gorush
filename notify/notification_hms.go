@@ -197,9 +197,8 @@ Retry:
 
 	res, err := client.SendMessage(ctx, notification)
 	if err != nil {
-		// Send Message error
-		errLog := logPush(cfg, core.FailedPush, req.Topic, req, err)
-		resp.Logs = append(resp.Logs, errLog)
+		// Send Message error: record one entry per target, same as business errors.
+		appendHuaweiFailureLogs(cfg, req, resp, err)
 		logx.LogError.Error("HMS server send message error: " + err.Error())
 		return resp, err
 	}
@@ -224,32 +223,32 @@ Retry:
 	// HMS returns one business result for the whole request (not per token).
 	// Mirror FCM/APNs by recording failed-push logs so feedback_hook_url can fire.
 	if isError {
-		appendHuaweiFailureLogs(cfg, req, resp, res)
+		appendHuaweiFailureLogs(cfg, req, resp, huaweiResponseError(res))
 	}
 
 	return resp, nil
 }
 
+// huaweiResponseError converts an HMS business result into an error.
+func huaweiResponseError(res *model.MessageResponse) error {
+	if res == nil {
+		return errors.New("empty HMS response")
+	}
+	return fmt.Errorf("%s-%s", res.Code, res.Msg)
+}
+
 // appendHuaweiFailureLogs records failed-push entries for feedback_hook_url.
 // Huawei Push Send API does not support exact results for each token, so every
-// target in the request is marked failed with the HMS code/message.
+// target in the request is marked failed with the same error.
 func appendHuaweiFailureLogs(
 	cfg *config.ConfYaml,
 	req *PushNotification,
 	resp *ResponsePush,
-	res *model.MessageResponse,
+	hmsErr error,
 ) {
 	if resp == nil || req == nil {
 		return
 	}
-
-	code := ""
-	msg := ""
-	if res != nil {
-		code = res.Code
-		msg = res.Msg
-	}
-	hmsErr := fmt.Errorf("%s-%s", code, msg)
 
 	targets := req.Tokens
 	if len(targets) == 0 {

@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/appleboy/gorush/config"
@@ -267,7 +268,7 @@ func TestAppendHuaweiFailureLogsForTokens(t *testing.T) {
 		Msg:  "All the tokens are invalid",
 	}
 
-	appendHuaweiFailureLogs(cfg, req, resp, res)
+	appendHuaweiFailureLogs(cfg, req, resp, huaweiResponseError(res))
 
 	require.Len(t, resp.Logs, 2)
 	assert.Equal(t, core.FailedPush, resp.Logs[0].Type)
@@ -291,9 +292,37 @@ func TestAppendHuaweiFailureLogsForTopic(t *testing.T) {
 	resp := &ResponsePush{}
 	res := &model.MessageResponse{Code: "80100003", Msg: "Illegal payload"}
 
-	appendHuaweiFailureLogs(cfg, req, resp, res)
+	appendHuaweiFailureLogs(cfg, req, resp, huaweiResponseError(res))
 
 	require.Len(t, resp.Logs, 1)
 	assert.Equal(t, "news", resp.Logs[0].Token)
 	assert.Equal(t, "80100003-Illegal payload", resp.Logs[0].Error)
+}
+
+func TestAppendHuaweiFailureLogsForSendError(t *testing.T) {
+	cfg, err := config.LoadConf()
+	require.NoError(t, err)
+	cfg.Log.HideToken = false
+
+	req := &PushNotification{
+		Tokens:   []string{"token-a", "token-b"},
+		Platform: core.PlatFormHuawei,
+	}
+	resp := &ResponsePush{}
+
+	appendHuaweiFailureLogs(cfg, req, resp, errors.New("connection refused"))
+
+	require.Len(t, resp.Logs, 2)
+	assert.Equal(t, "token-a", resp.Logs[0].Token)
+	assert.Equal(t, "token-b", resp.Logs[1].Token)
+	assert.Equal(t, "connection refused", resp.Logs[0].Error)
+}
+
+func TestHuaweiResponseError(t *testing.T) {
+	require.EqualError(t, huaweiResponseError(nil), "empty HMS response")
+	require.EqualError(
+		t,
+		huaweiResponseError(&model.MessageResponse{Code: "80100003", Msg: "Illegal payload"}),
+		"80100003-Illegal payload",
+	)
 }
