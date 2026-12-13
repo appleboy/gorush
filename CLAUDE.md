@@ -53,7 +53,7 @@ go test -v -tags sqlite ./notify/...
 go test -v -tags sqlite ./config/...
 ```
 
-The `-tags sqlite` flag is required for all test commands (it's the default build tag).
+The `-tags sqlite` flag is required for all test commands (it's the default build tag). `make test` runs with `-race` (requires cgo); add `-race` when running tests manually for concurrency-related changes.
 
 ### Linting and Formatting
 
