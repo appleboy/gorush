@@ -53,9 +53,9 @@ var DialTLS = func(cfg *tls.Config) func(network, addr string) (net.Conn, error)
 
 // Sound sets the aps sound on the payload.
 type Sound struct {
-	Critical int     `json:"critical,omitempty"`
+	Critical int     `json:"critical,omitzero"`
 	Name     string  `json:"name,omitempty"`
-	Volume   float32 `json:"volume,omitempty"`
+	Volume   float32 `json:"volume,omitzero"`
 }
 
 // loadCertFromFile loads certificate or auth key from a file path.
@@ -506,12 +506,12 @@ Retry:
 	for _, token := range req.Tokens {
 		// occupy push slot
 		MaxConcurrentIOSPushes <- struct{}{}
-		wg.Add(1)
-		go func(notification apns2.Notification, token string) {
-			notification.DeviceToken = token
-
+		// copy per goroutine so each push gets its own DeviceToken
+		n := *notification
+		n.DeviceToken = token
+		wg.Go(func() {
 			// send ios notification
-			res, err := client.PushWithContext(ctx, &notification)
+			res, err := client.PushWithContext(ctx, &n)
 			if err != nil || (res != nil && res.StatusCode != http.StatusOK) {
 				if err == nil {
 					// error message:
@@ -541,8 +541,7 @@ Retry:
 
 			// free push slot
 			<-MaxConcurrentIOSPushes
-			wg.Done()
-		}(*notification, token)
+		})
 	}
 
 	wg.Wait()

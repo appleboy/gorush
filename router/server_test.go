@@ -78,7 +78,7 @@ func testRequest(t *testing.T, url string) {
 		Transport: tr,
 	}
 	req, _ := http.NewRequestWithContext(
-		context.Background(),
+		t.Context(),
 		http.MethodGet,
 		url,
 		nil,
@@ -111,7 +111,7 @@ func TestRunNormalServer(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
 	}()
@@ -135,7 +135,7 @@ func TestRunTLSServer(t *testing.T) {
 	cfg.Core.CertPath = "../certificate/localhost.cert"
 	cfg.Core.KeyPath = "../certificate/localhost.key"
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
 	}()
@@ -165,7 +165,7 @@ func TestRunTLSBase64Server(t *testing.T) {
 	cfg.Core.CertBase64 = cert
 	cfg.Core.KeyBase64 = key
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
 	}()
@@ -184,7 +184,7 @@ func TestRunTLSBase64Server(t *testing.T) {
 func TestRunAutoTLSServer(t *testing.T) {
 	cfg := initTest()
 	cfg.Core.AutoTLS.Enabled = true
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
 	}()
@@ -206,7 +206,7 @@ func TestLoadTLSCertError(t *testing.T) {
 	cfg.Core.CertPath = "../config/config.yml"
 	cfg.Core.KeyPath = "../config/config.yml"
 
-	assert.Error(t, RunHTTPServer(context.Background(), cfg, q))
+	assert.Error(t, RunHTTPServer(t.Context(), cfg, q))
 }
 
 func TestMissingTLSCertcfgg(t *testing.T) {
@@ -219,8 +219,8 @@ func TestMissingTLSCertcfgg(t *testing.T) {
 	cfg.Core.CertBase64 = ""
 	cfg.Core.KeyBase64 = ""
 
-	err := RunHTTPServer(context.Background(), cfg, q)
-	require.Error(t, RunHTTPServer(context.Background(), cfg, q))
+	err := RunHTTPServer(t.Context(), cfg, q)
+	require.Error(t, RunHTTPServer(t.Context(), cfg, q))
 	assert.Equal(t, "missing https cert config", err.Error())
 }
 
@@ -474,14 +474,14 @@ func TestVersionHandler(t *testing.T) {
 func TestDisabledHTTPServer(t *testing.T) {
 	cfg := initTest()
 	cfg.Core.Enabled = false
-	err := RunHTTPServer(context.Background(), cfg, q)
+	err := RunHTTPServer(t.Context(), cfg, q)
 	cfg.Core.Enabled = true
 
 	require.NoError(t, err)
 }
 
 func TestSenMultipleNotifications(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := initTest()
 
 	cfg.Ios.Enabled = true
@@ -519,7 +519,7 @@ func TestSenMultipleNotifications(t *testing.T) {
 }
 
 func TestDisabledAndroidNotifications(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := initTest()
 
 	cfg.Ios.Enabled = true
@@ -557,7 +557,7 @@ func TestDisabledAndroidNotifications(t *testing.T) {
 }
 
 func TestSyncModeForNotifications(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := initTest()
 
 	cfg.Ios.Enabled = true
@@ -598,7 +598,7 @@ func TestSyncModeForNotifications(t *testing.T) {
 }
 
 func TestSyncModeForTopicNotification(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := initTest()
 
 	cfg.Android.Enabled = true
@@ -641,7 +641,7 @@ func TestSyncModeForTopicNotification(t *testing.T) {
 }
 
 func TestSyncModeForDeviceGroupNotification(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := initTest()
 
 	cfg.Android.Enabled = true
@@ -669,7 +669,7 @@ func TestSyncModeForDeviceGroupNotification(t *testing.T) {
 }
 
 func TestDisabledIosNotifications(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := initTest()
 
 	cfg.Ios.Enabled = false
