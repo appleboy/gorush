@@ -797,6 +797,13 @@ func TestAPNSClientUseProxy(t *testing.T) {
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/certificate-valid.p12"
 	cfg.Core.HTTPProxy = "http://127.0.0.1:8080"
+
+	// SetProxy replaces the global http.DefaultTransport. Restore the original
+	// so later tests (e.g. FCM, whose OAuth client clones DefaultTransport)
+	// are not affected.
+	origTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origTransport })
+
 	_ = SetProxy(cfg.Core.HTTPProxy)
 	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
@@ -827,8 +834,6 @@ func TestAPNSClientUseProxy(t *testing.T) {
 
 	expectedProxyURL, _ = url.ParseRequestURI(cfg.Core.HTTPProxy)
 	assert.Equal(t, expectedProxyURL, actualProxyURL)
-
-	http.DefaultTransport.(*http.Transport).Proxy = nil
 }
 
 func TestPushToIOS(t *testing.T) {
