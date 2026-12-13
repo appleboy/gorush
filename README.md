@@ -766,6 +766,8 @@ See more detail about [Firebase Cloud Messaging HTTP Protocol reference](https:/
 
 See more detail about [Huawei Mobulse Services Push API reference](https://developer.huawei.com/consumer/en/doc/development/HMS-References/push-sendapi).
 
+</details>
+
 ### iOS Example
 
 Send normal notification.
