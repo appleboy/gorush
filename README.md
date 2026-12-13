@@ -384,7 +384,12 @@ gorush -android -m "Hello Android!" -t "device_token"
 
 # Android: Topic message
 gorush --android --topic "news" -m "Breaking News!" --fcm-key "path/to/fcm-key.json"
+
+# Android: Retry failed sends up to 3 times (overrides android.max_retry)
+gorush -android -m "Hello Android!" --fcm-key "path/to/fcm-key.json" -t "device_token" --retry 3
 ```
+
+> `--retry` works for all platforms (`-android`, `-ios`, `-huawei`). It overrides the platform `max_retry` config; `0` (default) keeps the config value, and negative values are rejected.
 
 #### iOS (APNS) Command Line
 
@@ -484,6 +489,7 @@ Huawei Options:
 
 Common Options:
     --topic <topic>                  iOS, Android or Huawei topic message
+    --retry <count>                  Retry count for failed sends (overrides max_retry config)
     -h, --help                       Show this message
     -V, --version                    Show version
 ```

@@ -16,6 +16,19 @@ type CLISendOptions struct {
 	Message string
 	Title   string
 	Topic   string
+	Retry   int
+}
+
+// applyRetry applies the CLI --retry value to the request and the platform's
+// max retry config. The push functions only honor req.Retry when it is lower
+// than the configured max_retry, so the config limit is set as well to let the
+// CLI flag raise it above the config default (0).
+func applyRetry(req *notify.PushNotification, maxRetry *int, retry int) {
+	if retry <= 0 {
+		return
+	}
+	req.Retry = retry
+	*maxRetry = retry
 }
 
 // SendAndroidNotification sends an Android notification via CLI.
@@ -35,6 +48,8 @@ func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLI
 	if opts.Topic != "" {
 		req.Topic = opts.Topic
 	}
+
+	applyRetry(req, &cfg.Android.MaxRetry, opts.Retry)
 
 	if err := status.InitAppStatus(cfg); err != nil {
 		return err
@@ -64,6 +79,8 @@ func SendHuaweiNotification(ctx context.Context, cfg *config.ConfYaml, opts CLIS
 	if opts.Topic != "" {
 		req.To = opts.Topic
 	}
+
+	applyRetry(req, &cfg.Huawei.MaxRetry, opts.Retry)
 
 	if err := notify.CheckMessage(req); err != nil {
 		return err
@@ -97,6 +114,8 @@ func SendIOSNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISend
 	if opts.Topic != "" {
 		req.Topic = opts.Topic
 	}
+
+	applyRetry(req, &cfg.Ios.MaxRetry, opts.Retry)
 
 	if err := notify.CheckMessage(req); err != nil {
 		return err

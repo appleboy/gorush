@@ -79,6 +79,10 @@ func MergeConfig(cfg *config.ConfYaml, opts *Options) error {
 
 // ValidateAndMerge loads config, merges CLI options, and validates.
 func ValidateAndMerge(opts *Options) (*config.ConfYaml, error) {
+	if opts.Retry < 0 {
+		return nil, fmt.Errorf("invalid --retry value %d: must be >= 0", opts.Retry)
+	}
+
 	cfg, err := config.LoadConf(opts.ConfigFile)
 	if err != nil {
 		return nil, fmt.Errorf("load yaml config file error: %w", err)
