@@ -17,7 +17,7 @@ Get started with gorush in 3 simple steps:
 
 ```bash
 # 1. Download the latest binary
-wget https://github.com/appleboy/gorush/releases/download/v1.18.9/gorush-1.18.9-linux-amd64 -O gorush
+wget https://github.com/appleboy/gorush/releases/download/v1.23.0/gorush-1.23.0-linux-amd64 -O gorush
 chmod +x gorush
 
 # 2. Start the server (default port 8088)
@@ -299,7 +299,7 @@ This will automatically:
 #### Options
 
 ```bash
-# Install specific version (replace X.Y.Z with the desired version, e.g., 1.19.2)
+# Install specific version (replace X.Y.Z with the desired version, e.g., 1.23.0)
 VERSION=X.Y.Z curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | bash
 
 # Custom install directory
@@ -614,7 +614,7 @@ Gorush provides RESTful APIs for sending notifications and monitoring system sta
 
 ```json
 {
-  "version": "v1.18.9",
+  "version": "v1.23.0",
   "busy_workers": 0,
   "success_tasks": 150,
   "failure_tasks": 5,
