@@ -87,7 +87,12 @@ func (o *Options) BindFlags() {
 	flag.StringVar(&o.Message, "message", "", "notification message")
 	flag.StringVar(&o.Title, "title", "", "notification title")
 	flag.StringVar(&o.Topic, "topic", "", "apns topic in iOS")
-	flag.IntVar(&o.Retry, "retry", 0, "maximum retry count for sending notification")
+	flag.IntVar(
+		&o.Retry,
+		"retry",
+		0,
+		"retry count for failed sends, overrides platform max_retry config (0 = use config)",
+	)
 
 	// Health check
 	flag.BoolVar(&o.Ping, "ping", false, "ping server")

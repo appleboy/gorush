@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/appleboy/gorush/core"
+	"github.com/appleboy/gorush/notify"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -22,6 +23,39 @@ func TestCLISendOptions(t *testing.T) {
 	assert.Equal(t, "test-title", opts.Title)
 	assert.Equal(t, "test-topic", opts.Topic)
 	assert.Equal(t, 2, opts.Retry)
+}
+
+func TestApplyRetry(t *testing.T) {
+	tests := []struct {
+		name         string
+		configMax    int
+		retry        int
+		wantReqRetry int
+		wantMax      int
+	}{
+		{
+			name:         "raises config default of zero",
+			configMax:    0,
+			retry:        3,
+			wantReqRetry: 3,
+			wantMax:      3,
+		},
+		{name: "lowers higher config value", configMax: 5, retry: 2, wantReqRetry: 2, wantMax: 2},
+		{name: "zero keeps config value", configMax: 4, retry: 0, wantReqRetry: 0, wantMax: 4},
+		{name: "negative keeps config value", configMax: 4, retry: -1, wantReqRetry: 0, wantMax: 4},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := &notify.PushNotification{}
+			maxRetry := tt.configMax
+
+			applyRetry(req, &maxRetry, tt.retry)
+
+			assert.Equal(t, tt.wantReqRetry, req.Retry)
+			assert.Equal(t, tt.wantMax, maxRetry)
+		})
+	}
 }
 
 func TestSendNotification_UnsupportedPlatform(t *testing.T) {
