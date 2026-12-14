@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ .Chart.Name }}
-  namespace: {{ .Chart.Name }}
+  name: {{ .Chart.Name }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gorush.labels" . | nindent 4 }}
 data:
   # stat
-  stats:
-    engine: {{ .Values.stat.engine }}
-    {{- if .Values.redis.enabled }}
-    redis:
-      host: {{ .Values.redis.host }}:{{ .Values.redis.port }}
-    {{- end }}
+  stat.engine: {{ .Values.stats.engine | quote }}
+  {{- if .Values.redis.enabled }}
+  stat.redis.host: "{{ .Values.redis.host }}:{{ .Values.redis.port }}"
+  {{- end }}
