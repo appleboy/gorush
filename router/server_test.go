@@ -6,8 +6,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -852,4 +854,160 @@ func TestCountNotificationTargets(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+type authRoute struct {
+	method string
+	path   string
+	body   string
+}
+
+func protectedRoutes(cfg *config.ConfYaml) []authRoute {
+	pushBody := `{"notifications":[{"tokens":["t"],"platform":2,"message":"hi"}]}`
+	return []authRoute{
+		{http.MethodPost, cfg.API.PushURI, pushBody},
+		{http.MethodGet, cfg.API.ConfigURI, ""},
+		{http.MethodGet, cfg.API.StatGoURI, ""},
+		{http.MethodGet, cfg.API.StatAppURI, ""},
+		{http.MethodGet, cfg.API.SysStatURI, ""},
+		{http.MethodGet, cfg.API.MetricURI, ""},
+	}
+}
+
+func publicRoutes(cfg *config.ConfYaml) []authRoute {
+	return []authRoute{
+		{http.MethodGet, cfg.API.HealthURI, ""},
+		{http.MethodHead, cfg.API.HealthURI, ""},
+		{http.MethodGet, "/version", ""},
+		{http.MethodGet, "/", ""},
+	}
+}
+
+func doAuthRequest(
+	t *testing.T,
+	h http.Handler,
+	rt authRoute,
+	authorization string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(
+		context.Background(), rt.method, rt.path, strings.NewReader(rt.body),
+	)
+	if rt.body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	return w
+}
+
+func TestAuthMiddlewareProtectedRoutesRejectInvalid(t *testing.T) {
+	cfg := initTest()
+	// Platform enabled: if auth failed open, the push would be enqueued.
+	cfg.Android.Enabled = true
+	cfg.API.Auth.Tokens = []string{"s3cret", "other"}
+	engine := routerEngine(cfg, q)
+
+	invalid := []struct {
+		name   string
+		header string
+	}{
+		{"no header", ""},
+		{"wrong token", "Bearer wrong"},
+		{"basic scheme", "Basic czNjcmV0"},
+		{"scheme only", "Bearer"},
+		{"empty token", "Bearer "},
+		{"extra token", "Bearer s3cret extra"},
+		{"double space", "Bearer  s3cret"},
+		{"token without scheme", "s3cret"},
+		{"prefix of token", "Bearer s3cre"},
+	}
+
+	submitted := q.SubmittedTasks()
+	for _, rt := range protectedRoutes(cfg) {
+		for _, tc := range invalid {
+			t.Run(rt.method+" "+rt.path+" "+tc.name, func(t *testing.T) {
+				w := doAuthRequest(t, engine, rt, tc.header)
+				assert.Equal(t, http.StatusUnauthorized, w.Code)
+				code, err := jsonparser.GetInt(w.Body.Bytes(), "code")
+				require.NoError(t, err)
+				assert.Equal(t, int64(http.StatusUnauthorized), code)
+				msg, err := jsonparser.GetString(w.Body.Bytes(), "message")
+				require.NoError(t, err)
+				assert.NotEmpty(t, msg)
+				assert.NotContains(t, w.Body.String(), "s3cret")
+			})
+		}
+	}
+	assert.Equal(t, submitted, q.SubmittedTasks(), "rejected requests must not enqueue")
+}
+
+func TestAuthMiddlewareProtectedRoutesAcceptValid(t *testing.T) {
+	cfg := initTest()
+	// Platform disabled so the push is accepted without contacting FCM.
+	cfg.Android.Enabled = false
+	cfg.API.Auth.Tokens = []string{"s3cret", "other"}
+	engine := routerEngine(cfg, q)
+
+	for _, header := range []string{"Bearer s3cret", "bearer other", "BEARER s3cret"} {
+		for _, rt := range protectedRoutes(cfg) {
+			t.Run(rt.method+" "+rt.path+" "+header, func(t *testing.T) {
+				w := doAuthRequest(t, engine, rt, header)
+				assert.Equal(t, http.StatusOK, w.Code)
+			})
+		}
+	}
+}
+
+func TestAuthMiddlewarePublicRoutes(t *testing.T) {
+	cfg := initTest()
+	cfg.API.Auth.Tokens = []string{"s3cret"}
+	engine := routerEngine(cfg, q)
+
+	for _, rt := range publicRoutes(cfg) {
+		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
+			w := doAuthRequest(t, engine, rt, "")
+			assert.Equal(t, http.StatusOK, w.Code)
+		})
+	}
+}
+
+func TestAuthMiddlewareDisabled(t *testing.T) {
+	for name, tokens := range map[string][]string{
+		"nil":          nil,
+		"empty":        {},
+		"blank tokens": {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := initTest()
+			cfg.Android.Enabled = false
+			cfg.API.Auth.Tokens = tokens
+			engine := routerEngine(cfg, q)
+
+			for _, rt := range append(protectedRoutes(cfg), publicRoutes(cfg)...) {
+				w := doAuthRequest(t, engine, rt, "")
+				assert.Equal(t, http.StatusOK, w.Code, rt.method+" "+rt.path)
+			}
+		})
+	}
+}
+
+func TestAPIConfigHandlerRedactsAuthTokens(t *testing.T) {
+	cfg := initTest()
+	cfg.API.Auth.Tokens = []string{"s3cret-token"}
+	cfg.Huawei.AppID = "secret-hms-appid"
+	cfg.Core.FeedbackURL = "https://secret.example.com/hook"
+	engine := routerEngine(cfg, q)
+
+	rt := authRoute{http.MethodGet, cfg.API.ConfigURI, ""}
+	w := doAuthRequest(t, engine, rt, "Bearer s3cret-token")
+	assert.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	assert.NotContains(t, body, "s3cret-token")
+	assert.NotContains(t, body, "secret-hms-appid")
+	assert.NotContains(t, body, "secret.example.com")
+	assert.Contains(t, body, "[REDACTED]")
 }

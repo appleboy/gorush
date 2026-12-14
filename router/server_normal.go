@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/appleboy/gorush/config"
+	"github.com/appleboy/gorush/core"
 	"github.com/appleboy/gorush/logx"
 
 	"github.com/golang-queue/queue"
@@ -39,6 +40,14 @@ func RunHTTPServer(
 		}
 	} else {
 		server = s[0]
+	}
+
+	if !core.NewTokenAuth(cfg.API.Auth.Tokens).Enabled() {
+		logx.LogAccess.Warn(
+			"HTTP API authentication is disabled: anyone who can reach this server " +
+				"can send push notifications and read stats/config. Set api.auth.tokens " +
+				"(GORUSH_API_AUTH_TOKENS) to require a bearer token.",
+		)
 	}
 
 	logx.LogAccess.Info("HTTPD server is running on " + cfg.Core.Port + " port.")

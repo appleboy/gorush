@@ -44,6 +44,7 @@ curl -X POST http://localhost:8088/api/push \
 - [Configuration](#configuration) - YAML config and options
   - [Basic Configuration](#basic-configuration)
   - [Advanced Configuration](#advanced-configuration)
+  - [API Authentication](#api-authentication)
 - [Installation](#installation) - Binary, package managers, Docker, source
   - [Recommended: Install Script](#recommended-install-script)
   - [Manual Download](#manual-download)
@@ -202,6 +203,8 @@ api:
   sys_stat_uri: "/sys/stats"
   metric_uri: "/metrics"
   health_uri: "/healthz"
+  auth:
+    tokens: [] # optional bearer tokens, see "API Authentication"
 
 android:
   enabled: true
@@ -278,6 +281,59 @@ stat:
 See the complete [example config file](config/testdata/config.yml).
 
 </details>
+
+### API Authentication
+
+By default gorush does **not** authenticate requests: anyone who can reach the
+HTTP port (8088) or the gRPC port (9000) can send pushes with your FCM/APNS/HMS
+credentials and read stats and configuration. On startup gorush logs a `WARN`
+when authentication is disabled.
+
+To require a static bearer token, configure one or more tokens:
+
+```yaml
+api:
+  auth:
+    tokens:
+      - "replace-with-a-long-random-token"
+      - "second-token-for-rotation" # optional, any listed token is accepted
+```
+
+Or with an environment variable (space-separated for multiple tokens):
+
+```bash
+GORUSH_API_AUTH_TOKENS="token-one token-two" gorush -c config.yml
+```
+
+When at least one non-empty token is configured:
+
+- Every HTTP endpoint except the health check (`/healthz`), `/version` and `/`
+  requires the header `Authorization: Bearer <token>`. That covers `/api/push`,
+  `/api/config`, `/api/stat/app`, `/api/stat/go`, `/sys/stats` and `/metrics`.
+  A missing or invalid token returns `401` with
+  `{"code":401,"message":"..."}`, and nothing is queued.
+- The gRPC `Send` call requires the metadata `authorization: Bearer <token>`.
+  It returns `Unauthenticated` otherwise. The gRPC health `Check` stays open.
+- The `Bearer` scheme is case-insensitive. Empty strings in the list are
+  ignored. Token values are never logged, and `/api/config` shows them as
+  `[REDACTED]`.
+
+Generate a token with, for example, `openssl rand -hex 32`. Always use TLS
+(`core.ssl`, `core.auto_tls`, or a TLS-terminating proxy) so tokens are not
+sent in clear text.
+
+**Prometheus**: `/metrics` is protected too. Add the token to your scrape
+config:
+
+```yaml
+scrape_configs:
+  - job_name: gorush
+    static_configs:
+      - targets: ["gorush:8088"]
+    authorization:
+      type: Bearer
+      credentials: "replace-with-a-long-random-token"
+```
 
 ## Installation
 
@@ -424,6 +480,10 @@ curl http://localhost:8088/healthz
 
 #### Send Notifications
 
+If you enabled [API Authentication](#api-authentication), add
+`-H "Authorization: Bearer <token>"` to every request below except the health
+check.
+
 ```bash
 curl -X POST http://localhost:8088/api/push \
   -H "Content-Type: application/json" \
@@ -437,10 +497,25 @@ curl -X POST http://localhost:8088/api/push \
   }'
 ```
 
+#### Send Notifications with Authentication
+
+```bash
+curl -X POST http://localhost:8088/api/push \
+  -H "Authorization: Bearer $GORUSH_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "notifications": [{
+      "tokens": ["device_token_1"],
+      "platform": 2,
+      "message": "This is an authenticated request"
+    }]
+  }'
+```
+
 #### Get Statistics
 
 ```bash
-# Application stats
+# Application stats (add -H "Authorization: Bearer $GORUSH_TOKEN" when auth is enabled)
 curl http://localhost:8088/api/stat/app
 
 # Go runtime stats
@@ -511,6 +586,10 @@ Gorush provides RESTful APIs for sending notifications and monitoring system sta
 | `/metrics`      | GET    | Prometheus metrics         |
 | `/healthz`      | GET    | Health check               |
 | `/api/config`   | GET    | Current configuration      |
+
+When `api.auth.tokens` is set, every endpoint above except `/healthz` (plus
+`/version` and `/`) requires `Authorization: Bearer <token>`. See
+[API Authentication](#api-authentication).
 
 ### Send Notifications - `POST /api/push`
 
@@ -1150,6 +1229,11 @@ docker run --rm -p 8088:8088 \
 
 # Run in background
 docker run -d --name gorush -p 8088:8088 appleboy/gorush
+
+# Run with bearer-token authentication (recommended)
+docker run -d --name gorush -p 8088:8088 \
+  -e GORUSH_API_AUTH_TOKENS="$(openssl rand -hex 32)" \
+  appleboy/gorush
 ```
 
 #### Docker Compose
@@ -1163,6 +1247,9 @@ services:
       - "8088:8088"
     volumes:
       - ./config.yml:/home/gorush/config.yml
+    environment:
+      # Set GORUSH_API_AUTH_TOKENS in your shell or a .env file to enable auth
+      - GORUSH_API_AUTH_TOKENS=${GORUSH_API_AUTH_TOKENS:-}
   redis:
     image: redis:alpine
     ports:
@@ -1178,6 +1265,10 @@ services:
 kubectl create -f k8s/gorush-namespace.yaml
 kubectl create -f k8s/gorush-configmap.yaml
 
+# Create the API token Secret (recommended, enables bearer-token auth)
+kubectl -n gorush create secret generic gorush-auth \
+  --from-literal=tokens="$(openssl rand -hex 32)"
+
 # Deploy Redis (optional, for queue/stats)
 kubectl create -f k8s/gorush-redis-deployment.yaml
 kubectl create -f k8s/gorush-redis-service.yaml
@@ -1185,6 +1276,20 @@ kubectl create -f k8s/gorush-redis-service.yaml
 # Deploy Gorush
 kubectl create -f k8s/gorush-deployment.yaml
 kubectl create -f k8s/gorush-service.yaml
+```
+
+If the `gorush-auth` Secret does not exist, gorush starts without
+authentication and logs a WARN. See [API Authentication](#api-authentication).
+
+#### Helm
+
+```bash
+# Chart-managed Secret
+helm install gorush ./helm/gorush --set auth.tokens[0]="$(openssl rand -hex 32)"
+
+# Or reuse an existing Secret (key holds one token or space-separated tokens)
+helm install gorush ./helm/gorush \
+  --set auth.existingSecret=gorush-auth --set auth.existingSecretKey=tokens
 ```
 
 #### AWS Load Balancer
@@ -1282,6 +1387,15 @@ Or via environment:
 GORUSH_GRPC_ENABLED=true GORUSH_GRPC_PORT=9000 gorush
 ```
 
+When [API Authentication](#api-authentication) is enabled, send the token in
+the `authorization` metadata:
+
+```bash
+grpcurl -plaintext -H 'authorization: Bearer <token>' \
+  -d '{"platform":2,"tokens":["device_token"],"message":"Hello gRPC!"}' \
+  localhost:9000 proto.Gorush/Send
+```
+
 #### gRPC Client Example (Go)
 
 ```go
@@ -1293,6 +1407,7 @@ import (
     "github.com/appleboy/gorush/rpc/proto"
     "google.golang.org/grpc"
     "google.golang.org/grpc/credentials/insecure"
+    "google.golang.org/grpc/metadata"
 )
 
 func main() {
@@ -1303,7 +1418,11 @@ func main() {
     defer conn.Close()
 
     client := proto.NewGorushClient(conn)
-    resp, err := client.Send(context.Background(), &proto.NotificationRequest{
+
+    // Only needed when api.auth.tokens is configured.
+    ctx := metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer <token>")
+
+    resp, err := client.Send(ctx, &proto.NotificationRequest{
         Platform: 2,
         Tokens:   []string{"device_token"},
         Message:  "Hello gRPC!",
@@ -1389,6 +1508,7 @@ A: Platform codes: `1` = iOS (APNS), `2` = Android (FCM), `3` = Huawei (HMS)
 
 ### Security Best Practices
 
+- Enable [API Authentication](#api-authentication) (`api.auth.tokens`) and never expose gorush to untrusted networks without it
 - Store credentials as files, not in config
 - Use environment variables for sensitive data
 - Enable SSL/TLS in production

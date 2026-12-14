@@ -141,6 +141,31 @@ func sysStatsHandler() gin.HandlerFunc {
 	}
 }
 
+// AuthMiddleware requires "Authorization: Bearer <token>" matching one of the
+// configured tokens. When no non-empty token is configured it is a no-op, which
+// keeps the API backward compatible.
+func AuthMiddleware(tokens []string) gin.HandlerFunc {
+	auth := core.NewTokenAuth(tokens)
+	if !auth.Enabled() {
+		return func(c *gin.Context) {
+			c.Next()
+		}
+	}
+
+	return func(c *gin.Context) {
+		if !auth.ValidAuthorization(c.GetHeader("Authorization")) {
+			c.Header("WWW-Authenticate", `Bearer realm="gorush"`)
+			abortWithError(
+				c,
+				http.StatusUnauthorized,
+				"Unauthorized: missing or invalid bearer token.",
+			)
+			return
+		}
+		c.Next()
+	}
+}
+
 // StatMiddleware response time, status code count, etc.
 func StatMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -206,16 +231,20 @@ func routerEngine(cfg *config.ConfYaml, q *queue.Queue) *gin.Engine {
 	r.Use(VersionMiddleware())
 	r.Use(StatMiddleware())
 
-	r.GET(cfg.API.StatGoURI, api.GinHandler)
-	r.GET(cfg.API.StatAppURI, appStatusHandler(q))
-	r.GET(cfg.API.ConfigURI, configHandler(cfg))
-	r.GET(cfg.API.SysStatURI, sysStatsHandler())
-	r.POST(cfg.API.PushURI, pushHandler(cfg, q))
-	r.GET(cfg.API.MetricURI, metricsHandler)
+	// Public routes: never require authentication.
 	r.GET(cfg.API.HealthURI, heartbeatHandler)
 	r.HEAD(cfg.API.HealthURI, heartbeatHandler)
 	r.GET("/version", versionHandler)
 	r.GET("/", rootHandler)
+
+	// Protected routes: require a bearer token when api.auth.tokens is set.
+	protected := r.Group("", AuthMiddleware(cfg.API.Auth.Tokens))
+	protected.GET(cfg.API.StatGoURI, api.GinHandler)
+	protected.GET(cfg.API.StatAppURI, appStatusHandler(q))
+	protected.GET(cfg.API.ConfigURI, configHandler(cfg))
+	protected.GET(cfg.API.SysStatURI, sysStatsHandler())
+	protected.POST(cfg.API.PushURI, pushHandler(cfg, q))
+	protected.GET(cfg.API.MetricURI, metricsHandler)
 
 	return r
 }

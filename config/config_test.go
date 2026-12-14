@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -228,6 +229,34 @@ func TestLoadConfigFromEnv(t *testing.T) {
 	assert.Equal(t, "http://example.com", ConfGorush.Core.FeedbackURL)
 	assert.Equal(t, "x-api-key:1234567890", ConfGorush.Core.FeedbackHeader[0])
 	assert.Equal(t, "x-auth-key:0987654321", ConfGorush.Core.FeedbackHeader[1])
+}
+
+func TestAPIAuthTokensFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_TOKENS", "a b")
+
+	conf, err := LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, conf.API.Auth.Tokens)
+}
+
+func TestAPIAuthTokensDefault(t *testing.T) {
+	conf, err := LoadConf()
+	require.NoError(t, err)
+	assert.Empty(t, conf.API.Auth.Tokens)
+
+	conf, err = LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	assert.Empty(t, conf.API.Auth.Tokens)
+}
+
+func TestAPIAuthTokensFromYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auth.yml")
+	content := "api:\n  auth:\n    tokens:\n      - \"token-one\"\n      - \"token-two\"\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	conf, err := LoadConf(path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"token-one", "token-two"}, conf.API.Auth.Tokens)
 }
 
 func TestRedisDBConfiguration(t *testing.T) {
@@ -701,6 +730,9 @@ func TestSanitizedCopy(t *testing.T) {
 	cfg.Android.KeyPath = "/path/to/key.json"
 	cfg.Android.Credential = "fcm-credential"
 	cfg.Huawei.AppSecret = "hms-secret"
+	cfg.Huawei.AppID = "hms-appid"
+	cfg.Core.FeedbackURL = "https://example.com/hook"
+	cfg.API.Auth.Tokens = []string{"token-a", "", "token-b"}
 	cfg.Ios.KeyPath = "/path/to/ios.p8"
 	cfg.Ios.KeyBase64 = "ios-key-data"
 	cfg.Ios.Password = "ios-password"
@@ -728,6 +760,9 @@ func TestSanitizedCopy(t *testing.T) {
 	assert.Equal(t, "[REDACTED]", sanitized.Android.KeyPath)
 	assert.Equal(t, "[REDACTED]", sanitized.Android.Credential)
 	assert.Equal(t, "[REDACTED]", sanitized.Huawei.AppSecret)
+	assert.Equal(t, "[REDACTED]", sanitized.Huawei.AppID)
+	assert.Equal(t, "[REDACTED]", sanitized.Core.FeedbackURL)
+	assert.Equal(t, []string{"[REDACTED]", "", "[REDACTED]"}, sanitized.API.Auth.Tokens)
 	assert.Equal(t, "[REDACTED]", sanitized.Ios.KeyPath)
 	assert.Equal(t, "[REDACTED]", sanitized.Ios.KeyBase64)
 	assert.Equal(t, "[REDACTED]", sanitized.Ios.Password)
@@ -749,6 +784,9 @@ func TestSanitizedCopy(t *testing.T) {
 	assert.Equal(t, "fcm-credential", cfg.Android.Credential)
 	assert.Equal(t, "ios-password", cfg.Ios.Password)
 	assert.Equal(t, "stat-pass", cfg.Stat.Redis.Password)
+	assert.Equal(t, "hms-appid", cfg.Huawei.AppID)
+	assert.Equal(t, "https://example.com/hook", cfg.Core.FeedbackURL)
+	assert.Equal(t, []string{"token-a", "", "token-b"}, cfg.API.Auth.Tokens)
 }
 
 func TestSanitizedCopyEmptyFields(t *testing.T) {
@@ -767,6 +805,9 @@ func TestSanitizedCopyEmptyFields(t *testing.T) {
 	assert.Empty(t, sanitized.Android.KeyPath)
 	assert.Empty(t, sanitized.Android.Credential)
 	assert.Empty(t, sanitized.Huawei.AppSecret)
+	assert.Empty(t, sanitized.Huawei.AppID)
+	assert.Empty(t, sanitized.Core.FeedbackURL)
+	assert.Nil(t, sanitized.API.Auth.Tokens)
 	assert.Empty(t, sanitized.Ios.KeyPath)
 	assert.Empty(t, sanitized.Ios.KeyBase64)
 	assert.Empty(t, sanitized.Ios.Password)

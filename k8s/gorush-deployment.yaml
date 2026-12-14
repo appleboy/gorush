@@ -55,3 +55,14 @@ spec:
                   key: stat.redis.host
             - name: GORUSH_CORE_PORT
               value: "8000"
+            # Bearer-token auth for the HTTP API and gRPC Send. Create the Secret with:
+            #   kubectl -n gorush create secret generic gorush-auth \
+            #     --from-literal=tokens="$(openssl rand -hex 32)"
+            # optional: true keeps the old unauthenticated behavior when the
+            # Secret is missing (gorush logs a WARN at startup).
+            - name: GORUSH_API_AUTH_TOKENS
+              valueFrom:
+                secretKeyRef:
+                  name: gorush-auth
+                  key: tokens
+                  optional: true

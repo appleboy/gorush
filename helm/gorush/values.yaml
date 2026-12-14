@@ -43,6 +43,19 @@ service:
 stats:
   engine: memory
 
+# Optional bearer-token authentication for the HTTP API and gRPC Send.
+# When at least one token is set, every endpoint except /healthz, /version and /
+# requires "Authorization: Bearer <token>". Leave empty to disable (not recommended).
+auth:
+  # Tokens stored in a Secret created by this chart. Tokens must not contain spaces.
+  # Prefer passing them at install time, for example:
+  #   helm install gorush ./helm/gorush --set auth.tokens[0]=$(openssl rand -hex 32)
+  tokens: []
+  # Use an existing Secret instead of auth.tokens. The key must hold one token,
+  # or several tokens separated by spaces.
+  existingSecret: ""
+  existingSecretKey: tokens
+
 redis:
   enabled: false
   host: redis

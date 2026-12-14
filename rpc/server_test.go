@@ -1,9 +1,120 @@
 package rpc
 
 import (
+	"context"
 	"math"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
+
+const sendMethod = "/proto.Gorush/Send"
+
+func TestAuthUnaryInterceptor(t *testing.T) {
+	tokens := []string{"s3cret", "other"}
+
+	ctxWith := func(kv ...string) context.Context {
+		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(kv...))
+	}
+
+	tests := []struct {
+		name     string
+		tokens   []string
+		method   string
+		ctx      context.Context
+		wantCode codes.Code
+	}{
+		{"no metadata", tokens, sendMethod, context.Background(), codes.Unauthenticated},
+		{
+			"no authorization key",
+			tokens,
+			sendMethod,
+			ctxWith("x-other", "v"),
+			codes.Unauthenticated,
+		},
+		{
+			"wrong token",
+			tokens,
+			sendMethod,
+			ctxWith("authorization", "Bearer wrong"),
+			codes.Unauthenticated,
+		},
+		{
+			"basic scheme",
+			tokens,
+			sendMethod,
+			ctxWith("authorization", "Basic s3cret"),
+			codes.Unauthenticated,
+		},
+		{
+			"raw token",
+			tokens,
+			sendMethod,
+			ctxWith("authorization", "s3cret"),
+			codes.Unauthenticated,
+		},
+		{
+			"extra token",
+			tokens,
+			sendMethod,
+			ctxWith("authorization", "Bearer s3cret x"),
+			codes.Unauthenticated,
+		},
+		{
+			"multiple authorization values", tokens, sendMethod,
+			ctxWith("authorization", "Bearer wrong", "authorization", "Bearer s3cret"),
+			codes.Unauthenticated,
+		},
+		{"valid token", tokens, sendMethod, ctxWith("authorization", "Bearer s3cret"), codes.OK},
+		{
+			"valid second token lowercase scheme",
+			tokens,
+			sendMethod,
+			ctxWith("authorization", "bearer other"),
+			codes.OK,
+		},
+		{
+			"health check without metadata",
+			tokens,
+			healthCheckMethod,
+			context.Background(),
+			codes.OK,
+		},
+		{"auth disabled nil", nil, sendMethod, context.Background(), codes.OK},
+		{"auth disabled blank", []string{""}, sendMethod, context.Background(), codes.OK},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			handler := func(ctx context.Context, req any) (any, error) {
+				called = true
+				return "ok", nil
+			}
+
+			resp, err := authUnaryInterceptor(tt.tokens)(
+				tt.ctx, nil, &grpc.UnaryServerInfo{FullMethod: tt.method}, handler,
+			)
+
+			if tt.wantCode == codes.OK {
+				require.NoError(t, err)
+				assert.True(t, called)
+				assert.Equal(t, "ok", resp)
+				return
+			}
+
+			assert.False(t, called, "handler must not run for rejected calls")
+			assert.Nil(t, resp)
+			assert.Equal(t, tt.wantCode, status.Code(err))
+			assert.NotContains(t, err.Error(), "s3cret")
+		})
+	}
+}
 
 func TestSafeIntToInt32(t *testing.T) {
 	tests := []struct {
