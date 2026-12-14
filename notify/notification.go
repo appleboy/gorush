@@ -49,7 +49,7 @@ type Alert struct {
 	TitleLocArgs    []string `json:"title-loc-args,omitempty"`
 	TitleLocKey     string   `json:"title-loc-key,omitempty"`
 	SummaryArg      string   `json:"summary-arg,omitempty"`
-	SummaryArgCount int      `json:"summary-arg-count,omitempty"`
+	SummaryArgCount int      `json:"summary-arg-count,omitzero"`
 }
 
 // RequestPush support multiple notification request.
@@ -68,17 +68,17 @@ type PushNotification struct {
 	ID               string   `json:"notif_id,omitempty"`
 	To               string   `json:"to,omitempty"`
 	Topic            string   `json:"topic,omitempty"` // FCM and iOS only
-	Tokens           []string `json:"tokens"                      binding:"required"`
-	Platform         int      `json:"platform"                    binding:"required"`
+	Tokens           []string `json:"tokens"                     binding:"required"`
+	Platform         int      `json:"platform"                   binding:"required"`
 	Message          string   `json:"message,omitempty"`
 	Title            string   `json:"title,omitempty"`
 	Image            string   `json:"image,omitempty"`
 	Priority         string   `json:"priority,omitempty"`
-	ContentAvailable bool     `json:"content_available,omitempty"`
-	MutableContent   bool     `json:"mutable_content,omitempty"`
+	ContentAvailable bool     `json:"content_available,omitzero"`
+	MutableContent   bool     `json:"mutable_content,omitzero"`
 	Sound            any      `json:"sound,omitempty"`
 	Data             D        `json:"data,omitempty"`
-	Retry            int      `json:"retry,omitempty"`
+	Retry            int      `json:"retry,omitzero"`
 
 	// Android
 	Notification *messaging.Notification  `json:"notification,omitempty"`
@@ -93,10 +93,10 @@ type PushNotification struct {
 	AppSecret          string                     `json:"app_secret,omitempty"`
 	HuaweiNotification *model.AndroidNotification `json:"huawei_notification,omitempty"`
 	HuaweiData         string                     `json:"huawei_data,omitempty"`
-	HuaweiCollapseKey  int                        `json:"huawei_collapse_key,omitempty"`
+	HuaweiCollapseKey  int                        `json:"huawei_collapse_key,omitzero"`
 	HuaweiTTL          string                     `json:"huawei_ttl,omitempty"`
 	BiTag              string                     `json:"bi_tag,omitempty"`
-	FastAppTarget      int                        `json:"fast_app_target,omitempty"`
+	FastAppTarget      int                        `json:"fast_app_target,omitzero"`
 
 	// iOS
 	Expiration  *int64   `json:"expiration,omitempty"`
@@ -108,10 +108,10 @@ type PushNotification struct {
 	ThreadID    string   `json:"thread-id,omitempty"`
 	URLArgs     []string `json:"url-args,omitempty"`
 	Alert       Alert    `json:"alert,omitzero"`
-	Production  bool     `json:"production,omitempty"`
-	Development bool     `json:"development,omitempty"`
+	Production  bool     `json:"production,omitzero"`
+	Development bool     `json:"development,omitzero"`
 	SoundName   string   `json:"name,omitempty"`
-	SoundVolume float32  `json:"volume,omitempty"`
+	SoundVolume float32  `json:"volume,omitzero"`
 
 	// ref: https://github.com/sideshow/apns2/blob/54928d6193dfe300b6b88dad72b7e2ae138d4f0a/payload/builder.go#L7-L24
 	InterruptionLevel string `json:"interruption_level,omitempty"`
@@ -119,10 +119,10 @@ type PushNotification struct {
 	// live-activity support
 	// ref: https://apple.co/3MLe2DB
 	ContentState   D        `json:"content-state,omitempty"`
-	StaleDate      int64    `json:"stale-date,omitempty"`
+	StaleDate      int64    `json:"stale-date,omitzero"`
 	DismissalDate  int64    `json:"dismissal-date"`
 	Event          string   `json:"event,omitempty"`
-	Timestamp      int64    `json:"timestamp,omitempty"`
+	Timestamp      int64    `json:"timestamp,omitzero"`
 	AttributesType string   `json:"attributes-type,omitempty"`
 	Attributes     D        `json:"attributes,omitempty"`
 	RelevanceScore *float64 `json:"relevance-score,omitempty"`

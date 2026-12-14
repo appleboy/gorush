@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"net/url"
@@ -632,7 +631,7 @@ func TestWrongIosCertificateExt(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "test"
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 
 	require.Error(t, err)
 	assert.Equal(t, "wrong certificate key extension", err.Error())
@@ -640,7 +639,7 @@ func TestWrongIosCertificateExt(t *testing.T) {
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = "abcd"
 	cfg.Ios.KeyType = "abcd"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 
 	require.Error(t, err)
 	assert.Equal(t, "wrong certificate key type", err.Error())
@@ -651,14 +650,14 @@ func TestAPNSClientDevHost(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/certificate-valid.p12"
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = certificateValidP12
 	cfg.Ios.KeyType = "p12"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 }
@@ -669,14 +668,14 @@ func TestAPNSClientProdHost(t *testing.T) {
 	cfg.Ios.Enabled = true
 	cfg.Ios.Production = true
 	cfg.Ios.KeyPath = testKeyPath
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = certificateValidPEM
 	cfg.Ios.KeyType = "pem"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 }
@@ -686,7 +685,7 @@ func TestGetApnsClientDoesNotMutateSharedClient(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPath
-	require.NoError(t, InitAPNSClient(context.Background(), cfg))
+	require.NoError(t, InitAPNSClient(t.Context(), cfg))
 	require.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	tests := []struct {
@@ -735,29 +734,29 @@ func TestAPNSClientInvaildToken(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/authkey-invalid.p8"
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = authkeyInvalidP8
 	cfg.Ios.KeyType = "p8"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	// empty key-id or team-id
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPathP8
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	cfg.Ios.KeyID = testKeyID
 	cfg.Ios.TeamID = ""
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	cfg.Ios.KeyID = ""
 	cfg.Ios.TeamID = testTeamID
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 }
 
@@ -768,12 +767,12 @@ func TestAPNSClientVaildToken(t *testing.T) {
 	cfg.Ios.KeyPath = testKeyPathP8
 	cfg.Ios.KeyID = testKeyID
 	cfg.Ios.TeamID = testTeamID
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	cfg.Ios.Production = true
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 
@@ -782,12 +781,12 @@ func TestAPNSClientVaildToken(t *testing.T) {
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = authkeyValidP8
 	cfg.Ios.KeyType = "p8"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	cfg.Ios.Production = true
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 }
@@ -798,13 +797,20 @@ func TestAPNSClientUseProxy(t *testing.T) {
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/certificate-valid.p12"
 	cfg.Core.HTTPProxy = "http://127.0.0.1:8080"
+
+	// SetProxy replaces the global http.DefaultTransport. Restore the original
+	// so later tests (e.g. FCM, whose OAuth client clones DefaultTransport)
+	// are not affected.
+	origTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origTransport })
+
 	_ = SetProxy(cfg.Core.HTTPProxy)
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	req, _ := http.NewRequestWithContext(
-		context.Background(), http.MethodGet, apns2.HostDevelopment, nil,
+		t.Context(), http.MethodGet, apns2.HostDevelopment, nil,
 	)
 	actualProxyURL, err := ApnsClient.HTTPClient.Transport.(*http.Transport).Proxy(req)
 	require.NoError(t, err)
@@ -815,21 +821,19 @@ func TestAPNSClientUseProxy(t *testing.T) {
 	cfg.Ios.KeyPath = testKeyPathP8
 	cfg.Ios.TeamID = "example.team"
 	cfg.Ios.KeyID = "example.key"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 	assert.NotNil(t, ApnsClient.Token)
 
 	req, _ = http.NewRequestWithContext(
-		context.Background(), http.MethodGet, apns2.HostDevelopment, nil,
+		t.Context(), http.MethodGet, apns2.HostDevelopment, nil,
 	)
 	actualProxyURL, err = ApnsClient.HTTPClient.Transport.(*http.Transport).Proxy(req)
 	require.NoError(t, err)
 
 	expectedProxyURL, _ = url.ParseRequestURI(cfg.Core.HTTPProxy)
 	assert.Equal(t, expectedProxyURL, actualProxyURL)
-
-	http.DefaultTransport.(*http.Transport).Proxy = nil
 }
 
 func TestPushToIOS(t *testing.T) {
@@ -838,7 +842,7 @@ func TestPushToIOS(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPath
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	err = status.InitAppStatus(cfg)
 	require.NoError(t, err)
@@ -853,7 +857,7 @@ func TestPushToIOS(t *testing.T) {
 	}
 
 	// send fail
-	resp, err := PushToIOS(context.Background(), req, cfg)
+	resp, err := PushToIOS(t.Context(), req, cfg)
 	require.NoError(t, err)
 	assert.Len(t, resp.Logs, 2)
 }
@@ -863,7 +867,7 @@ func TestApnsHostFromRequest(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPath
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	err = status.InitAppStatus(cfg)
 	require.NoError(t, err)
