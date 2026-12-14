@@ -42,6 +42,12 @@ api:
   sys_stat_uri: "/sys/stats"
   metric_uri: "/metrics"
   health_uri: "/healthz"
+  auth:
+    # Optional bearer tokens. When at least one non-empty token is set, every
+    # HTTP endpoint except health, /version and / requires
+    # "Authorization: Bearer <token>", and gRPC Send requires the same value in
+    # the "authorization" metadata. Env: GORUSH_API_AUTH_TOKENS="token1 token2"
+    tokens: []
 
 android:
   enabled: true

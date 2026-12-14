@@ -62,13 +62,21 @@ type SectionAutoTLS struct {
 
 // SectionAPI is sub section of config.
 type SectionAPI struct {
-	PushURI    string `yaml:"push_uri"`
-	StatGoURI  string `yaml:"stat_go_uri"`
-	StatAppURI string `yaml:"stat_app_uri"`
-	ConfigURI  string `yaml:"config_uri"`
-	SysStatURI string `yaml:"sys_stat_uri"`
-	MetricURI  string `yaml:"metric_uri"`
-	HealthURI  string `yaml:"health_uri"`
+	PushURI    string         `yaml:"push_uri"`
+	StatGoURI  string         `yaml:"stat_go_uri"`
+	StatAppURI string         `yaml:"stat_app_uri"`
+	ConfigURI  string         `yaml:"config_uri"`
+	SysStatURI string         `yaml:"sys_stat_uri"`
+	MetricURI  string         `yaml:"metric_uri"`
+	HealthURI  string         `yaml:"health_uri"`
+	Auth       SectionAPIAuth `yaml:"auth"`
+}
+
+// SectionAPIAuth is sub section of SectionAPI for optional bearer-token auth.
+// When Tokens contains at least one non-empty value, protected HTTP endpoints
+// and the gRPC Send call require "Authorization: Bearer <token>".
+type SectionAPIAuth struct {
+	Tokens []string `yaml:"tokens"`
 }
 
 // SectionAndroid is sub section of config.
@@ -233,6 +241,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("api.sys_stat_uri", "/sys/stats")
 	v.SetDefault("api.metric_uri", "/metrics")
 	v.SetDefault("api.health_uri", "/healthz")
+	v.SetDefault("api.auth.tokens", []string{})
 
 	// Android
 	v.SetDefault("android.enabled", true)
@@ -359,6 +368,7 @@ func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	// GetStringSlice handles space-delimited env vars (e.g., "key1:val1 key2:val2")
 	// which Unmarshal does not split automatically
 	conf.Core.FeedbackHeader = v.GetStringSlice("core.feedback_header")
+	conf.API.Auth.Tokens = v.GetStringSlice("api.auth.tokens")
 
 	if conf.Core.WorkerNum == 0 {
 		conf.Core.WorkerNum = int64(runtime.NumCPU())
@@ -468,14 +478,11 @@ func (c *ConfYaml) SanitizedCopy() *ConfYaml {
 	sanitized.Core.HTTPProxy = redact(c.Core.HTTPProxy)
 	sanitized.Core.CertPath = redact(c.Core.CertPath)
 	sanitized.Core.KeyPath = redact(c.Core.KeyPath)
-	if len(c.Core.FeedbackHeader) > 0 {
-		sanitized.Core.FeedbackHeader = make([]string, len(c.Core.FeedbackHeader))
-		for i, v := range c.Core.FeedbackHeader {
-			if v != "" {
-				sanitized.Core.FeedbackHeader[i] = "[REDACTED]"
-			}
-		}
-	}
+	sanitized.Core.FeedbackURL = redact(c.Core.FeedbackURL)
+	sanitized.Core.FeedbackHeader = redactSlice(c.Core.FeedbackHeader)
+
+	// API auth
+	sanitized.API.Auth.Tokens = redactSlice(c.API.Auth.Tokens)
 
 	// Android
 	sanitized.Android.KeyPath = redact(c.Android.KeyPath)
@@ -483,6 +490,7 @@ func (c *ConfYaml) SanitizedCopy() *ConfYaml {
 
 	// Huawei
 	sanitized.Huawei.AppSecret = redact(c.Huawei.AppSecret)
+	sanitized.Huawei.AppID = redact(c.Huawei.AppID)
 
 	// iOS
 	sanitized.Ios.KeyPath = redact(c.Ios.KeyPath)
@@ -507,4 +515,17 @@ func redact(s string) string {
 		return "[REDACTED]"
 	}
 	return ""
+}
+
+// redactSlice returns a new slice with every non-empty element redacted.
+// It returns nil for an empty input so the original slice is never shared.
+func redactSlice(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = redact(v)
+	}
+	return out
 }

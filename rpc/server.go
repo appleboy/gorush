@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
 )
@@ -150,6 +151,39 @@ func safeIntToInt32(n int) (int32, error) {
 	return int32(n), nil
 }
 
+// healthCheckMethod is the full gRPC method name of the health check, which
+// stays unauthenticated so probes keep working when auth is enabled.
+const healthCheckMethod = "/proto.Health/Check"
+
+// authUnaryInterceptor requires "authorization: Bearer <token>" metadata
+// matching one of the configured tokens. When no non-empty token is configured
+// it passes every call through. The health check is always allowed.
+func authUnaryInterceptor(tokens []string) grpc.UnaryServerInterceptor {
+	auth := core.NewTokenAuth(tokens)
+
+	return func(
+		ctx context.Context,
+		req any,
+		info *grpc.UnaryServerInfo,
+		handler grpc.UnaryHandler,
+	) (any, error) {
+		if !auth.Enabled() || info.FullMethod == healthCheckMethod {
+			return handler(ctx, req)
+		}
+
+		md, ok := metadata.FromIncomingContext(ctx)
+		if !ok {
+			return nil, status.Error(codes.Unauthenticated, "missing or invalid bearer token")
+		}
+		values := md.Get("authorization")
+		if len(values) != 1 || !auth.ValidAuthorization(values[0]) {
+			return nil, status.Error(codes.Unauthenticated, "missing or invalid bearer token")
+		}
+
+		return handler(ctx, req)
+	}
+}
+
 // RunGRPCServer run gorush grpc server
 func RunGRPCServer(ctx context.Context, cfg *config.ConfYaml) error {
 	if !cfg.GRPC.Enabled {
@@ -167,6 +201,15 @@ func RunGRPCServer(ctx context.Context, cfg *config.ConfYaml) error {
 	unaryInterceptors := []grpc.UnaryServerInterceptor{
 		grpc_prometheus.UnaryServerInterceptor,
 		grpc_recovery.UnaryServerInterceptor(recoveryOpt),
+		authUnaryInterceptor(cfg.API.Auth.Tokens),
+	}
+
+	if !core.NewTokenAuth(cfg.API.Auth.Tokens).Enabled() {
+		logx.LogAccess.Warn(
+			"gRPC API authentication is disabled: anyone who can reach this server " +
+				"can send push notifications. Set api.auth.tokens (GORUSH_API_AUTH_TOKENS) " +
+				"to require a bearer token.",
+		)
 	}
 
 	var s *grpc.Server

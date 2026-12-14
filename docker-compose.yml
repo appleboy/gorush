@@ -13,3 +13,7 @@ services:
         max-file: "3"
     environment:
       - GORUSH_CORE_QUEUE_NUM=512
+      # Bearer-token auth for the HTTP API and gRPC Send. Set it in your shell or
+      # in a .env file, e.g. GORUSH_API_AUTH_TOKENS=$(openssl rand -hex 32).
+      # Empty disables auth (gorush logs a WARN at startup).
+      - GORUSH_API_AUTH_TOKENS=${GORUSH_API_AUTH_TOKENS:-}

@@ -55,6 +55,18 @@ spec:
                 name: {{ .Chart.Name }}-config
                 key: stat.redis.host
           {{- end }}
+          {{- if or .Values.auth.existingSecret .Values.auth.tokens }}
+          - name: GORUSH_API_AUTH_TOKENS
+            valueFrom:
+              secretKeyRef:
+                {{- if .Values.auth.existingSecret }}
+                name: {{ .Values.auth.existingSecret }}
+                key: {{ .Values.auth.existingSecretKey | default "tokens" }}
+                {{- else }}
+                name: {{ .Chart.Name }}-auth
+                key: tokens
+                {{- end }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /
