@@ -608,7 +608,7 @@ proto.proto.Alert.prototype.clearTitlelocargsList = function() {
  * @private {!Array<number>}
  * @const
  */
-proto.proto.NotificationRequest.repeatedFields_ = [1];
+proto.proto.NotificationRequest.repeatedFields_ = [1,21];
 
 
 
@@ -660,7 +660,8 @@ priority: jspb.Message.getFieldWithDefault(msg, 16, 0),
 id: jspb.Message.getFieldWithDefault(msg, 17, ""),
 pushtype: jspb.Message.getFieldWithDefault(msg, 18, ""),
 development: jspb.Message.getBooleanFieldWithDefault(msg, 19, false),
-fcmoptions: (f = msg.getFcmoptions()) && proto.proto.FCMOptions.toObject(includeInstance, f)
+fcmoptions: (f = msg.getFcmoptions()) && proto.proto.FCMOptions.toObject(includeInstance, f),
+fidsList: (f = jspb.Message.getRepeatedField(msg, 21)) == null ? undefined : f
   };
 
   if (includeInstance) {
@@ -779,6 +780,10 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       var value = new proto.proto.FCMOptions;
       reader.readMessage(value,proto.proto.FCMOptions.deserializeBinaryFromReader);
       msg.setFcmoptions(value);
+      break;
+    case 21:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addFids(value);
       break;
     default:
       reader.skipField();
@@ -950,6 +955,13 @@ proto.proto.NotificationRequest.serializeBinaryToWriter = function(message, writ
       20,
       f,
       proto.proto.FCMOptions.serializeBinaryToWriter
+    );
+  }
+  f = message.getFidsList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      21,
+      f
     );
   }
 };
@@ -1396,6 +1408,43 @@ proto.proto.NotificationRequest.prototype.clearFcmoptions = function() {
  */
 proto.proto.NotificationRequest.prototype.hasFcmoptions = function() {
   return jspb.Message.getField(this, 20) != null;
+};
+
+
+/**
+ * repeated string fids = 21;
+ * @return {!Array<string>}
+ */
+proto.proto.NotificationRequest.prototype.getFidsList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 21));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.proto.NotificationRequest} returns this
+ */
+proto.proto.NotificationRequest.prototype.setFidsList = function(value) {
+  return jspb.Message.setField(this, 21, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.proto.NotificationRequest} returns this
+ */
+proto.proto.NotificationRequest.prototype.addFids = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 21, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.proto.NotificationRequest} returns this
+ */
+proto.proto.NotificationRequest.prototype.clearFidsList = function() {
+  return this.setFidsList([]);
 };
 
 

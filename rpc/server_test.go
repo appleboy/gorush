@@ -5,6 +5,10 @@ import (
 	"math"
 	"testing"
 
+	"github.com/appleboy/gorush/config"
+	"github.com/appleboy/gorush/core"
+	"github.com/appleboy/gorush/rpc/proto"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -142,6 +146,44 @@ func TestSafeIntToInt32(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNewPushNotificationMapsFids(t *testing.T) {
+	in := &proto.NotificationRequest{
+		Platform: core.PlatFormAndroid,
+		Tokens:   []string{"token1"},
+		Fids:     []string{"fid1", "fid2"},
+		Message:  "hello",
+	}
+
+	n := newPushNotification(in)
+	assert.Equal(t, core.PlatFormAndroid, n.Platform)
+	assert.Equal(t, []string{"token1"}, n.Tokens)
+	assert.Equal(t, []string{"fid1", "fid2"}, n.Fids)
+	assert.Equal(t, "hello", n.Message)
+}
+
+func TestNewPushNotificationWithoutFids(t *testing.T) {
+	n := newPushNotification(&proto.NotificationRequest{
+		Platform: core.PlatFormAndroid,
+		Tokens:   []string{"token1"},
+	})
+	assert.Empty(t, n.Fids)
+}
+
+func TestSendCountsIncludeFids(t *testing.T) {
+	cfg, _ := config.LoadConf()
+
+	s := NewServer(cfg)
+	reply, err := s.Send(t.Context(), &proto.NotificationRequest{
+		Platform: core.PlatFormAndroid,
+		Tokens:   []string{"token1"},
+		Fids:     []string{"fid1", "fid2"},
+		Message:  "hello",
+	})
+	require.NoError(t, err)
+	assert.True(t, reply.Success)
+	assert.Equal(t, int32(3), reply.Counts)
 }
 
 // const gRPCAddr = "localhost:9000"

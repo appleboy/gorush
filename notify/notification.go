@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 
 	"github.com/appleboy/gorush/config"
 	"github.com/appleboy/gorush/core"
@@ -68,7 +69,7 @@ type PushNotification struct {
 	ID               string   `json:"notif_id,omitempty"`
 	To               string   `json:"to,omitempty"`
 	Topic            string   `json:"topic,omitempty"` // FCM and iOS only
-	Tokens           []string `json:"tokens"                     binding:"required"`
+	Tokens           []string `json:"tokens"`
 	Platform         int      `json:"platform"                   binding:"required"`
 	Message          string   `json:"message,omitempty"`
 	Title            string   `json:"title,omitempty"`
@@ -87,6 +88,9 @@ type PushNotification struct {
 	APNS         *messaging.APNSConfig    `json:"apns,omitempty"`
 	FCMOptions   *messaging.FCMOptions    `json:"fcm_options,omitempty"`
 	Condition    string                   `json:"condition,omitempty"`
+	// Fids are Firebase Installation IDs. They are a different identifier from
+	// FCM registration tokens and are only supported for Android (FCM).
+	Fids []string `json:"fids,omitempty"`
 
 	// Huawei
 	AppID              string                     `json:"app_id,omitempty"`
@@ -152,6 +156,9 @@ func (p *PushNotification) IsTopic() bool {
 	return false
 }
 
+// errFidsAndroidOnly is returned when a non-Android request carries FIDs.
+var errFidsAndroidOnly = errors.New("fids is only supported for Android (FCM)")
+
 // CheckMessage for check request message
 func CheckMessage(req *PushNotification) error {
 	var msg string
@@ -160,8 +167,21 @@ func CheckMessage(req *PushNotification) error {
 		req.Tokens = append(req.Tokens, req.To)
 	}
 
-	// if the message is a topic, the tokens field is not required
-	if !req.IsTopic() && len(req.Tokens) == 0 {
+	// Firebase Installation IDs only exist for FCM.
+	if len(req.Fids) > 0 && req.Platform != core.PlatFormAndroid {
+		logx.LogAccess.Debug(errFidsAndroidOnly.Error())
+		return errFidsAndroidOnly
+	}
+
+	// An empty FID makes FCM reject the whole batch, valid targets included.
+	if slices.Contains(req.Fids, "") {
+		msg = "the fid cannot be empty"
+		logx.LogAccess.Debug(msg)
+		return errors.New(msg)
+	}
+
+	// if the message is a topic, the tokens and fids fields are not required
+	if !req.IsTopic() && len(req.Tokens)+len(req.Fids) == 0 {
 		return errors.New("please provide at least one device token")
 	}
 
@@ -175,7 +195,12 @@ func CheckMessage(req *PushNotification) error {
 	case
 		core.PlatFormAndroid,
 		core.PlatFormHuawei:
-		if len(req.Tokens) > 500 {
+		// tokens, fids and the topic message share the same FCM batch limit
+		total := len(req.Tokens) + len(req.Fids)
+		if req.Platform == core.PlatFormAndroid && req.IsTopic() {
+			total++
+		}
+		if total > 500 {
 			// https://firebase.google.com/docs/cloud-messaging/send-message#send-messages-to-multiple-devices
 			msg = "you can specify up to 500 device registration tokens per invocation"
 			logx.LogAccess.Debug(msg)
@@ -270,12 +295,18 @@ func SendNotification(
 		}
 	}
 
-	switch v.Platform {
-	case core.PlatFormIos:
+	switch {
+	// PushToIOS does not run CheckMessage, so reject FIDs here for every
+	// non-Android platform before anything is sent.
+	case len(v.Fids) > 0 && v.Platform != core.PlatFormAndroid:
+		err = errFidsAndroidOnly
+		logx.LogError.Error("request error: " + err.Error())
+		resp = &ResponsePush{Logs: makeErrorLogs(cfg, v, err)}
+	case v.Platform == core.PlatFormIos:
 		resp, err = PushToIOS(ctx, v, cfg)
-	case core.PlatFormAndroid:
+	case v.Platform == core.PlatFormAndroid:
 		resp, err = PushToAndroid(ctx, v, cfg)
-	case core.PlatFormHuawei:
+	case v.Platform == core.PlatFormHuawei:
 		resp, err = PushToHuawei(ctx, v, cfg)
 	}
 
@@ -316,12 +347,16 @@ func makeErrorLogs(
 		return []logx.LogPushEntry{}
 	}
 
-	logs := make([]logx.LogPushEntry, 0, len(notification.Tokens))
+	logs := make([]logx.LogPushEntry, 0, len(notification.Tokens)+len(notification.Fids))
 
 	for _, token := range notification.Tokens {
 		log := logPush(cfg, core.FailedPush, token, notification, err)
 
 		logs = append(logs, log)
+	}
+
+	for _, fid := range notification.Fids {
+		logs = append(logs, logPush(cfg, core.FailedPush, fid, notification, err))
 	}
 
 	return logs

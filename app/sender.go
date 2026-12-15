@@ -13,6 +13,7 @@ import (
 // CLISendOptions contains options for sending notifications via CLI.
 type CLISendOptions struct {
 	Token   string
+	Fid     string // Firebase Installation ID, Android only
 	Message string
 	Title   string
 	Topic   string
@@ -31,10 +32,8 @@ func applyRetry(req *notify.PushNotification, maxRetry *int, retry int) {
 	*maxRetry = retry
 }
 
-// SendAndroidNotification sends an Android notification via CLI.
-func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISendOptions) error {
-	cfg.Android.Enabled = true
-
+// newAndroidRequest builds the Android push request from CLI options.
+func newAndroidRequest(opts CLISendOptions) *notify.PushNotification {
 	req := &notify.PushNotification{
 		Platform: core.PlatFormAndroid,
 		Message:  opts.Message,
@@ -45,9 +44,22 @@ func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLI
 		req.To = opts.Token
 	}
 
+	if opts.Fid != "" {
+		req.Fids = []string{opts.Fid}
+	}
+
 	if opts.Topic != "" {
 		req.Topic = opts.Topic
 	}
+
+	return req
+}
+
+// SendAndroidNotification sends an Android notification via CLI.
+func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISendOptions) error {
+	cfg.Android.Enabled = true
+
+	req := newAndroidRequest(opts)
 
 	applyRetry(req, &cfg.Android.MaxRetry, opts.Retry)
 
@@ -74,6 +86,11 @@ func SendHuaweiNotification(ctx context.Context, cfg *config.ConfYaml, opts CLIS
 
 	if opts.Token != "" {
 		req.Tokens = []string{opts.Token}
+	}
+
+	// FIDs are Android-only; set them so CheckMessage rejects --fid here.
+	if opts.Fid != "" {
+		req.Fids = []string{opts.Fid}
 	}
 
 	if opts.Topic != "" {
@@ -109,6 +126,11 @@ func SendIOSNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISend
 
 	if opts.Token != "" {
 		req.Tokens = []string{opts.Token}
+	}
+
+	// FIDs are Android-only; set them so CheckMessage rejects --fid here.
+	if opts.Fid != "" {
+		req.Fids = []string{opts.Fid}
 	}
 
 	if opts.Topic != "" {

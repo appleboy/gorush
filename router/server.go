@@ -257,7 +257,10 @@ func markFailedNotification(
 ) []logx.LogPushEntry {
 	logx.LogError.Error(reason)
 	logs := make([]logx.LogPushEntry, 0)
-	for _, token := range notification.Tokens {
+	targets := make([]string, 0, len(notification.Tokens)+len(notification.Fids))
+	targets = append(targets, notification.Tokens...)
+	targets = append(targets, notification.Fids...)
+	for _, token := range targets {
 		logs = append(logs, logx.GetLogPushEntry(&logx.InputLog{
 			ID:        notification.ID,
 			Status:    core.FailedPush,
@@ -300,9 +303,13 @@ func filterEnabledNotifications(
 	return result
 }
 
-// countNotificationTargets counts the total number of targets (tokens + topics) in a notification.
+// countNotificationTargets counts the total number of targets (tokens + fids + topics) in a notification.
 func countNotificationTargets(notification *notify.PushNotification) int {
 	count := len(notification.Tokens)
+	// FIDs are rejected for non-Android platforms, so they are not targets there.
+	if notification.Platform == core.PlatFormAndroid {
+		count += len(notification.Fids)
+	}
 	if notification.Topic != "" {
 		count++
 	}

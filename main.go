@@ -179,6 +179,7 @@ iOS Options:
 Android Options:
     --fcm-key <fcm_key_path>         FCM Credentials Key Path
     --android                        enabled android (default: false)
+    --fid <fid>                      Firebase Installation ID (Android only, not a registration token)
 Huawei Options:
     -hk, --hmskey <hms_key>          HMS App Secret
     -hid, --hmsid <hms_id>           HMS App ID

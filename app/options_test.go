@@ -19,6 +19,7 @@ func TestNewOptions(t *testing.T) {
 func TestOptions_CLISendOptions(t *testing.T) {
 	opts := &Options{
 		Token:   "test-token",
+		Fid:     "test-fid",
 		Message: "test-message",
 		Title:   "test-title",
 		Topic:   "test-topic",
@@ -27,6 +28,7 @@ func TestOptions_CLISendOptions(t *testing.T) {
 
 	sendOpts := opts.CLISendOptions()
 	assert.Equal(t, "test-token", sendOpts.Token)
+	assert.Equal(t, "test-fid", sendOpts.Fid)
 	assert.Equal(t, "test-message", sendOpts.Message)
 	assert.Equal(t, "test-title", sendOpts.Title)
 	assert.Equal(t, "test-topic", sendOpts.Topic)

@@ -72,11 +72,36 @@ func (s *Server) Send(
 	ctx context.Context,
 	in *proto.NotificationRequest,
 ) (*proto.NotificationReply, error) {
+	notification := newPushNotification(in)
+
+	// Count before sending: the send goroutine may rewrite Tokens/Fids on retry.
+	counts, err := safeIntToInt32(len(notification.Tokens) + len(notification.Fids))
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	go func() {
+		ctx := context.Background()
+		_, err := notify.SendNotification(ctx, notification, s.cfg)
+		if err != nil {
+			logx.LogError.Error(err)
+		}
+	}()
+
+	return &proto.NotificationReply{
+		Success: true,
+		Counts:  counts,
+	}, nil
+}
+
+// newPushNotification maps a gRPC NotificationRequest to a PushNotification.
+func newPushNotification(in *proto.NotificationRequest) *notify.PushNotification {
 	badge := int(in.Badge)
-	notification := notify.PushNotification{
+	notification := &notify.PushNotification{
 		ID:               in.ID,
 		Platform:         int(in.Platform),
 		Tokens:           in.Tokens,
+		Fids:             in.Fids,
 		Message:          in.Message,
 		Title:            in.Title,
 		Topic:            in.Topic,
@@ -124,23 +149,7 @@ func (s *Server) Send(
 		}
 	}
 
-	go func() {
-		ctx := context.Background()
-		_, err := notify.SendNotification(ctx, &notification, s.cfg)
-		if err != nil {
-			logx.LogError.Error(err)
-		}
-	}()
-
-	counts, err := safeIntToInt32(len(notification.Tokens))
-	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	return &proto.NotificationReply{
-		Success: true,
-		Counts:  counts,
-	}, nil
+	return notification
 }
 
 // safeIntToInt32 converts an int to an int32, returning an error if the int is out of range.

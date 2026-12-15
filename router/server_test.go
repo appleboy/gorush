@@ -849,6 +849,33 @@ func TestCountNotificationTargets(t *testing.T) {
 			notification: &notify.PushNotification{},
 			want:         0,
 		},
+		{
+			name: "fids only",
+			notification: &notify.PushNotification{
+				Platform: core.PlatFormAndroid,
+				Fids:     []string{"fid1", "fid2"},
+			},
+			want: 2,
+		},
+		{
+			name: "tokens, fids and topic",
+			notification: &notify.PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   []string{"token1"},
+				Fids:     []string{"fid1", "fid2"},
+				Topic:    "test-topic",
+			},
+			want: 4,
+		},
+		{
+			name: "fids on ios are not counted",
+			notification: &notify.PushNotification{
+				Platform: core.PlatFormIos,
+				Tokens:   []string{"token1"},
+				Fids:     []string{"fid1"},
+			},
+			want: 1,
+		},
 	}
 
 	for _, tt := range tests {
@@ -857,6 +884,65 @@ func TestCountNotificationTargets(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestMarkFailedNotificationIncludesFids(t *testing.T) {
+	cfg := initTest()
+	cfg.Log.HideToken = false
+
+	notification := &notify.PushNotification{
+		Platform: core.PlatFormAndroid,
+		Tokens:   []string{"token1"},
+		Fids:     []string{"fid1", "fid2"},
+		Message:  "hello",
+	}
+
+	logs := markFailedNotification(cfg, notification, "max capacity reached")
+	require.Len(t, logs, 3)
+	for i, want := range []string{"token1", "fid1", "fid2"} {
+		assert.Equal(t, core.FailedPush, logs[i].Type)
+		assert.Equal(t, want, logs[i].Token)
+		assert.Equal(t, "max capacity reached", logs[i].Error)
+	}
+}
+
+func TestFidOnlyPushIsAccepted(t *testing.T) {
+	cfg := initTest()
+	cfg.Android.Enabled = true
+
+	r := gofight.New()
+
+	// raw body on purpose: no "tokens" key at all
+	r.POST("/api/push").
+		SetHeader(gofight.H{"Content-Type": "application/json"}).
+		SetBody(`{"notifications":[{"platform":2,"fids":["test-fid"],"message":"hello fid"}]}`).
+		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+			assert.Equal(t, http.StatusOK, r.Code)
+			counts, err := jsonparser.GetInt(r.Body.Bytes(), "counts")
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), counts)
+		})
+}
+
+func TestPushWithoutTokensOrFidsIsRejected(t *testing.T) {
+	ctx := t.Context()
+	cfg := initTest()
+	cfg.Android.Enabled = true
+	cfg.Core.Sync = true
+
+	notification := notify.PushNotification{
+		Platform: core.PlatFormAndroid,
+		Message:  "nobody to send to",
+	}
+
+	// binding no longer requires "tokens", so validation must reject it
+	err := notify.CheckMessage(&notification)
+	require.EqualError(t, err, "please provide at least one device token")
+
+	req := notify.RequestPush{Notifications: []notify.PushNotification{notification}}
+	count, logs := handleNotification(ctx, cfg, req, q)
+	assert.Equal(t, 0, count)
+	assert.Empty(t, logs)
 }
 
 type authRoute struct {
