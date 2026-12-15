@@ -8,7 +8,7 @@ PROTOC_GEN_GO=v1.36.6
 PROTOC_GEN_GO_GRPC=v1.5.1
 # protoc-gen-js must match the google-protobuf version used by rpc/example/node
 GRPC_TOOLS=1.13.1
-PROTOC_GEN_JS=3.21.4-4
+PROTOC_GEN_JS=4.0.3
 
 ifneq ($(shell uname), Darwin)
 	EXTLDFLAGS = -extldflags "-static" $(null)
