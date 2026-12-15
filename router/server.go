@@ -86,6 +86,11 @@ func pushHandler(cfg *config.ConfYaml, q *queue.Queue) gin.HandlerFunc {
 			return
 		}
 
+		// NOTE: notifications are intentionally not validated with
+		// notify.CheckMessage here. Rejection happens in the worker (sync mode
+		// returns it in "logs"), which preserves the HTTP contract this
+		// server has always had for malformed notifications.
+
 		// Use the request context directly so the context lifecycle is tied
 		// to the HTTP request. This avoids leaking a context.WithCancel on
 		// every request when running in async mode (sync: false), which was
@@ -310,7 +315,9 @@ func countNotificationTargets(notification *notify.PushNotification) int {
 	if notification.Platform == core.PlatFormAndroid {
 		count += len(notification.Fids)
 	}
-	if notification.Topic != "" {
+	// A topic is an extra message only on platforms where IsTopic is true;
+	// on iOS the topic payload addresses all tokens, not an extra target.
+	if notification.Platform != core.PlatFormIos && notification.Topic != "" {
 		count++
 	}
 	return count
