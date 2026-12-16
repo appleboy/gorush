@@ -638,7 +638,8 @@ func TestSyncModeForTopicNotification(t *testing.T) {
 	}
 
 	count, logs := handleNotification(ctx, cfg, req, q)
-	assert.Equal(t, 2, count)
+	// two topics and one condition, each sent as one FCM message
+	assert.Equal(t, 3, count)
 	// The malformed topic is rejected client-side by the Firebase SDK
 	// ("malformed topic name"), which produces exactly one failure log.
 	require.Len(t, logs, 1)
