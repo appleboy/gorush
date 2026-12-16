@@ -14,6 +14,7 @@ type Options struct {
 
 	// Notification options (for CLI mode)
 	Token   string
+	Fid     string
 	Message string
 	Title   string
 	Topic   string
@@ -55,6 +56,7 @@ func (o *Options) BindFlags() {
 	// Android options
 	flag.StringVar(&o.Conf.Android.KeyPath, "fcm-key", "", "FCM key path configuration for gorush")
 	flag.BoolVar(&o.Conf.Android.Enabled, "android", false, "send android notification")
+	flag.StringVar(&o.Fid, "fid", "", "Firebase Installation ID (Android only)")
 
 	// Huawei options
 	flag.StringVar(&o.Conf.Huawei.AppSecret, "hk", "", "Huawei api key configuration for gorush")
@@ -102,6 +104,7 @@ func (o *Options) BindFlags() {
 func (o *Options) CLISendOptions() CLISendOptions {
 	return CLISendOptions{
 		Token:   o.Token,
+		Fid:     o.Fid,
 		Message: o.Message,
 		Title:   o.Title,
 		Topic:   o.Topic,

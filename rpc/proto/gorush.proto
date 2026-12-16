@@ -43,6 +43,8 @@ message NotificationRequest {
   // default is production
   bool development = 19;
   FCMOptions fcmOptions = 20;
+  // Firebase Installation IDs (Android only). Not FCM registration tokens.
+  repeated string fids = 21;
 }
 
 message FCMOptions {

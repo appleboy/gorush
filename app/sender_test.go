@@ -25,6 +25,48 @@ func TestCLISendOptions(t *testing.T) {
 	assert.Equal(t, 2, opts.Retry)
 }
 
+func TestNewAndroidRequest(t *testing.T) {
+	tests := []struct {
+		name       string
+		opts       CLISendOptions
+		wantTo     string
+		wantFids   []string
+		wantTopic  string
+		wantTokens []string
+	}{
+		{
+			name:     "fid only",
+			opts:     CLISendOptions{Fid: "test-fid", Message: "hello"},
+			wantFids: []string{"test-fid"},
+		},
+		{
+			name:   "token only keeps existing behavior",
+			opts:   CLISendOptions{Token: "test-token", Message: "hello"},
+			wantTo: "test-token",
+		},
+		{
+			name:      "token, fid and topic",
+			opts:      CLISendOptions{Token: "test-token", Fid: "test-fid", Topic: "news"},
+			wantTo:    "test-token",
+			wantFids:  []string{"test-fid"},
+			wantTopic: "news",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := newAndroidRequest(tt.opts)
+
+			assert.Equal(t, core.PlatFormAndroid, req.Platform)
+			assert.Equal(t, tt.opts.Message, req.Message)
+			assert.Equal(t, tt.wantTo, req.To)
+			assert.Equal(t, tt.wantFids, req.Fids)
+			assert.Equal(t, tt.wantTopic, req.Topic)
+			assert.Equal(t, tt.wantTokens, req.Tokens)
+		})
+	}
+}
+
 func TestApplyRetry(t *testing.T) {
 	tests := []struct {
 		name         string

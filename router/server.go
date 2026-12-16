@@ -86,6 +86,24 @@ func pushHandler(cfg *config.ConfYaml, q *queue.Queue) gin.HandlerFunc {
 			return
 		}
 
+		// "tokens" is no longer a required JSON field (FID- or topic-only
+		// pushes are valid), so reject notifications with no target at all
+		// here to keep returning 400 for them.
+		for i := range form.Notifications {
+			if !form.Notifications[i].HasTarget() {
+				msg = fmt.Sprintf(
+					"Notification %d has no target (tokens, fids, to, topic or condition).",
+					i,
+				)
+				logx.LogAccess.Debug(msg)
+				abortWithError(c, http.StatusBadRequest, msg)
+				return
+			}
+		}
+
+		// NOTE: the full notify.CheckMessage validation runs in the worker.
+		// In sync mode its rejection is returned as failed entries in "logs".
+
 		// Use the request context directly so the context lifecycle is tied
 		// to the HTTP request. This avoids leaking a context.WithCancel on
 		// every request when running in async mode (sync: false), which was
@@ -257,7 +275,10 @@ func markFailedNotification(
 ) []logx.LogPushEntry {
 	logx.LogError.Error(reason)
 	logs := make([]logx.LogPushEntry, 0)
-	for _, token := range notification.Tokens {
+	targets := make([]string, 0, len(notification.Tokens)+len(notification.Fids))
+	targets = append(targets, notification.Tokens...)
+	targets = append(targets, notification.Fids...)
+	for _, token := range targets {
 		logs = append(logs, logx.GetLogPushEntry(&logx.InputLog{
 			ID:        notification.ID,
 			Status:    core.FailedPush,
@@ -300,13 +321,9 @@ func filterEnabledNotifications(
 	return result
 }
 
-// countNotificationTargets counts the total number of targets (tokens + topics) in a notification.
+// countNotificationTargets counts the total number of targets (tokens + fids + topics) in a notification.
 func countNotificationTargets(notification *notify.PushNotification) int {
-	count := len(notification.Tokens)
-	if notification.Topic != "" {
-		count++
-	}
-	return count
+	return notification.TargetCount()
 }
 
 // HandleNotification add notification to queue list.
@@ -342,8 +359,12 @@ func handleNotification(
 				defer wg.Done()
 				resp, err := notify.SendNotification(ctx, notification, cfg)
 				// keep partial logs even on error (e.g. HMS returns resp and err)
-				if resp != nil {
+				switch {
+				case resp != nil:
 					appendLogs(resp.Logs)
+				case err != nil:
+					// rejected before sending (e.g. CheckMessage failed)
+					appendLogs(markFailedNotification(cfg, notification, err.Error()))
 				}
 				return err
 			}); err != nil {

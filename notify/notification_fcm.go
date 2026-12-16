@@ -216,6 +216,14 @@ func GetAndroidNotification(req *PushNotification) []*messaging.Message {
 		messages = append(messages, msg)
 	}
 
+	// Firebase Installation IDs are sent after tokens so that the batch
+	// response order stays topic → tokens → fids.
+	for _, fid := range req.Fids {
+		msg := buildFCMMessage(req, data)
+		msg.Fid = fid
+		messages = append(messages, msg)
+	}
+
 	return messages
 }
 
@@ -250,21 +258,34 @@ func handleTopicResponse(
 	return retryTopic
 }
 
-// handleTokenResponses processes individual token responses and returns tokens that need retry.
+// handleTokenResponses processes individual token and FID responses and returns
+// the tokens and FIDs that need retry. Responses are ordered tokens first, then
+// FIDs, matching GetAndroidNotification.
 func handleTokenResponses(
 	cfg *config.ConfYaml, req *PushNotification, res *messaging.BatchResponse, resp *ResponsePush,
-) []string {
-	var newTokens []string
+) (newTokens, newFids []string) {
 	for k, result := range res.Responses {
+		isFid := k >= len(req.Tokens)
+		var target string
+		if isFid {
+			target = req.Fids[k-len(req.Tokens)]
+		} else {
+			target = req.Tokens[k]
+		}
+
 		if result.Error != nil {
-			errLog := logPush(cfg, core.FailedPush, req.Tokens[k], req, result.Error)
+			errLog := logPush(cfg, core.FailedPush, target, req, result.Error)
 			resp.Logs = append(resp.Logs, errLog)
-			newTokens = append(newTokens, req.Tokens[k])
+			if isFid {
+				newFids = append(newFids, target)
+			} else {
+				newTokens = append(newTokens, target)
+			}
 			continue
 		}
-		logPush(cfg, core.SucceededPush, req.Tokens[k], req, nil)
+		logPush(cfg, core.SucceededPush, target, req, nil)
 	}
-	return newTokens
+	return newTokens, newFids
 }
 
 // logDevMessages logs messages in development mode.
@@ -330,15 +351,16 @@ Retry:
 	status.StatStorage.AddAndroidError(int64(res.FailureCount))
 
 	retryTopic := handleTopicResponse(cfg, req, res, resp)
-	newTokens := handleTokenResponses(cfg, req, res, resp)
+	newTokens, newFids := handleTokenResponses(cfg, req, res, resp)
 
-	if len(newTokens) > 0 && retryCount < maxRetry {
+	if len(newTokens)+len(newFids) > 0 && retryCount < maxRetry {
 		retryCount++
 		if req.IsTopic() && !retryTopic {
 			req.Topic = ""
 			req.Condition = ""
 		}
 		req.Tokens = newTokens
+		req.Fids = newFids
 		goto Retry
 	}
 

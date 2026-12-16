@@ -254,8 +254,10 @@ type NotificationRequest struct {
 	ID               string                       `protobuf:"bytes,17,opt,name=ID,proto3" json:"ID,omitempty"`
 	PushType         string                       `protobuf:"bytes,18,opt,name=pushType,proto3" json:"pushType,omitempty"`
 	// default is production
-	Development   bool        `protobuf:"varint,19,opt,name=development,proto3" json:"development,omitempty"`
-	FcmOptions    *FCMOptions `protobuf:"bytes,20,opt,name=fcmOptions,proto3" json:"fcmOptions,omitempty"`
+	Development bool        `protobuf:"varint,19,opt,name=development,proto3" json:"development,omitempty"`
+	FcmOptions  *FCMOptions `protobuf:"bytes,20,opt,name=fcmOptions,proto3" json:"fcmOptions,omitempty"`
+	// Firebase Installation IDs (Android only). Not FCM registration tokens.
+	Fids          []string `protobuf:"bytes,21,rep,name=fids,proto3" json:"fids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -426,6 +428,13 @@ func (x *NotificationRequest) GetDevelopment() bool {
 func (x *NotificationRequest) GetFcmOptions() *FCMOptions {
 	if x != nil {
 		return x.FcmOptions
+	}
+	return nil
+}
+
+func (x *NotificationRequest) GetFids() []string {
+	if x != nil {
+		return x.Fids
 	}
 	return nil
 }
@@ -630,7 +639,7 @@ const file_gorush_proto_rawDesc = "" +
 	"\vtitleLocKey\x18\b \x01(\tR\vtitleLocKey\x12\x18\n" +
 	"\alocArgs\x18\t \x03(\tR\alocArgs\x12\"\n" +
 	"\ftitleLocArgs\x18\n" +
-	" \x03(\tR\ftitleLocArgs\"\xa4\x05\n" +
+	" \x03(\tR\ftitleLocArgs\"\xb8\x05\n" +
 	"\x13NotificationRequest\x12\x16\n" +
 	"\x06tokens\x18\x01 \x03(\tR\x06tokens\x12\x1a\n" +
 	"\bplatform\x18\x02 \x01(\x05R\bplatform\x12\x18\n" +
@@ -654,7 +663,8 @@ const file_gorush_proto_rawDesc = "" +
 	"\vdevelopment\x18\x13 \x01(\bR\vdevelopment\x121\n" +
 	"\n" +
 	"fcmOptions\x18\x14 \x01(\v2\x11.proto.FCMOptionsR\n" +
-	"fcmOptions\" \n" +
+	"fcmOptions\x12\x12\n" +
+	"\x04fids\x18\x15 \x03(\tR\x04fids\" \n" +
 	"\bPriority\x12\n" +
 	"\n" +
 	"\x06NORMAL\x10\x00\x12\b\n" +

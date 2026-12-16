@@ -6,6 +6,9 @@ LDFLAGS ?= -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 
 PROTOC_GEN_GO=v1.36.6
 PROTOC_GEN_GO_GRPC=v1.5.1
+# protoc-gen-js must match the google-protobuf version used by rpc/example/node
+GRPC_TOOLS=1.13.1
+PROTOC_GEN_JS=4.0.3
 
 ifneq ($(shell uname), Darwin)
 	EXTLDFLAGS = -extldflags "-static" $(null)
@@ -102,8 +105,8 @@ proto_install: ## install the protoc-gen-go and protoc-gen-go-grpc
 	$(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC)
 
 generate_proto_js: ## generate the proto file for nodejs
-	npm install grpc-tools
-	protoc -I rpc/proto rpc/proto/gorush.proto --js_out=import_style=commonjs,binary:rpc/example/node/ --grpc_out=rpc/example/node/ --plugin=protoc-gen-grpc="node_modules/.bin/grpc_tools_node_protoc_plugin"
+	npm install --prefix . --no-save --no-package-lock grpc-tools@$(GRPC_TOOLS) protoc-gen-js@$(PROTOC_GEN_JS)
+	protoc -I rpc/proto rpc/proto/gorush.proto --js_out=import_style=commonjs,binary:rpc/example/node/ --grpc_out=grpc_js:rpc/example/node/ --plugin=protoc-gen-js="node_modules/.bin/protoc-gen-js" --plugin=protoc-gen-grpc="node_modules/.bin/grpc_tools_node_protoc_plugin"
 
 generate_proto_go: ## generate the proto file for golang
 	protoc -I rpc/proto rpc/proto/gorush.proto --go_out=rpc/proto --go-grpc_out=require_unimplemented_servers=false:rpc/proto
