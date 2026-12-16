@@ -832,15 +832,34 @@ func TestCountNotificationTargets(t *testing.T) {
 		{
 			name: "topic only",
 			notification: &notify.PushNotification{
-				Topic: "test-topic",
+				Platform: core.PlatFormAndroid,
+				Topic:    "test-topic",
+			},
+			want: 1,
+		},
+		{
+			name: "condition only",
+			notification: &notify.PushNotification{
+				Platform:  core.PlatFormAndroid,
+				Condition: "'a' in topics",
+			},
+			want: 1,
+		},
+		{
+			name: "topic on ios is not a target",
+			notification: &notify.PushNotification{
+				Platform: core.PlatFormIos,
+				Tokens:   []string{"token1"},
+				Topic:    "com.example.app",
 			},
 			want: 1,
 		},
 		{
 			name: "tokens and topic",
 			notification: &notify.PushNotification{
-				Tokens: []string{"token1", "token2"},
-				Topic:  "test-topic",
+				Platform: core.PlatFormAndroid,
+				Tokens:   []string{"token1", "token2"},
+				Topic:    "test-topic",
 			},
 			want: 3,
 		},
@@ -925,24 +944,39 @@ func TestFidOnlyPushIsAccepted(t *testing.T) {
 }
 
 func TestPushWithoutTokensOrFidsIsRejected(t *testing.T) {
+	cfg := initTest()
+	cfg.Android.Enabled = true
+
+	r := gofight.New()
+
+	// binding no longer requires "tokens", so the handler must reject it
+	r.POST("/api/push").
+		SetHeader(gofight.H{"Content-Type": "application/json"}).
+		SetBody(`{"notifications":[{"platform":2,"message":"nobody to send to"}]}`).
+		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+			assert.Equal(t, http.StatusBadRequest, r.Code)
+		})
+}
+
+func TestSyncModeReturnsWorkerRejectionInLogs(t *testing.T) {
 	ctx := t.Context()
 	cfg := initTest()
 	cfg.Android.Enabled = true
 	cfg.Core.Sync = true
+	cfg.Log.HideToken = false
 
-	notification := notify.PushNotification{
+	req := notify.RequestPush{Notifications: []notify.PushNotification{{
 		Platform: core.PlatFormAndroid,
-		Message:  "nobody to send to",
-	}
-
-	// binding no longer requires "tokens", so validation must reject it
-	err := notify.CheckMessage(&notification)
-	require.EqualError(t, err, "please provide at least one device token")
-
-	req := notify.RequestPush{Notifications: []notify.PushNotification{notification}}
+		Fids:     []string{"fid1", ""},
+		Message:  "hello",
+	}}}
 	count, logs := handleNotification(ctx, cfg, req, q)
-	assert.Equal(t, 0, count)
-	assert.Empty(t, logs)
+	assert.Equal(t, 2, count)
+	require.Len(t, logs, 2)
+	for _, l := range logs {
+		assert.Equal(t, core.FailedPush, l.Type)
+		assert.Equal(t, "the fid cannot be empty", l.Error)
+	}
 }
 
 type authRoute struct {

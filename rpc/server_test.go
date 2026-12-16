@@ -5,7 +5,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/appleboy/gorush/config"
 	"github.com/appleboy/gorush/core"
 	"github.com/appleboy/gorush/rpc/proto"
 
@@ -172,18 +171,16 @@ func TestNewPushNotificationWithoutFids(t *testing.T) {
 }
 
 func TestSendCountsIncludeFids(t *testing.T) {
-	cfg, _ := config.LoadConf()
-
-	s := NewServer(cfg)
-	reply, err := s.Send(t.Context(), &proto.NotificationRequest{
+	// Send counts with TargetCount before starting the push goroutine; test
+	// that count directly so no real push outlives the test.
+	n := newPushNotification(&proto.NotificationRequest{
 		Platform: core.PlatFormAndroid,
 		Tokens:   []string{"token1"},
 		Fids:     []string{"fid1", "fid2"},
+		Topic:    "news",
 		Message:  "hello",
 	})
-	require.NoError(t, err)
-	assert.True(t, reply.Success)
-	assert.Equal(t, int32(3), reply.Counts)
+	assert.Equal(t, 4, n.TargetCount())
 }
 
 // const gRPCAddr = "localhost:9000"

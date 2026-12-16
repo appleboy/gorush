@@ -86,10 +86,23 @@ func pushHandler(cfg *config.ConfYaml, q *queue.Queue) gin.HandlerFunc {
 			return
 		}
 
-		// NOTE: notifications are intentionally not validated with
-		// notify.CheckMessage here. Rejection happens in the worker (sync mode
-		// returns it in "logs"), which preserves the HTTP contract this
-		// server has always had for malformed notifications.
+		// "tokens" is no longer a required JSON field (FID- or topic-only
+		// pushes are valid), so reject notifications with no target at all
+		// here to keep returning 400 for them.
+		for i := range form.Notifications {
+			if !form.Notifications[i].HasTarget() {
+				msg = fmt.Sprintf(
+					"Notification %d has no target (tokens, fids, to, topic or condition).",
+					i,
+				)
+				logx.LogAccess.Debug(msg)
+				abortWithError(c, http.StatusBadRequest, msg)
+				return
+			}
+		}
+
+		// NOTE: the full notify.CheckMessage validation runs in the worker.
+		// In sync mode its rejection is returned as failed entries in "logs".
 
 		// Use the request context directly so the context lifecycle is tied
 		// to the HTTP request. This avoids leaking a context.WithCancel on
@@ -310,17 +323,7 @@ func filterEnabledNotifications(
 
 // countNotificationTargets counts the total number of targets (tokens + fids + topics) in a notification.
 func countNotificationTargets(notification *notify.PushNotification) int {
-	count := len(notification.Tokens)
-	// FIDs are rejected for non-Android platforms, so they are not targets there.
-	if notification.Platform == core.PlatFormAndroid {
-		count += len(notification.Fids)
-	}
-	// A topic is an extra message only on platforms where IsTopic is true;
-	// on iOS the topic payload addresses all tokens, not an extra target.
-	if notification.Platform != core.PlatFormIos && notification.Topic != "" {
-		count++
-	}
-	return count
+	return notification.TargetCount()
 }
 
 // HandleNotification add notification to queue list.
@@ -356,8 +359,12 @@ func handleNotification(
 				defer wg.Done()
 				resp, err := notify.SendNotification(ctx, notification, cfg)
 				// keep partial logs even on error (e.g. HMS returns resp and err)
-				if resp != nil {
+				switch {
+				case resp != nil:
 					appendLogs(resp.Logs)
+				case err != nil:
+					// rejected before sending (e.g. CheckMessage failed)
+					appendLogs(markFailedNotification(cfg, notification, err.Error()))
 				}
 				return err
 			}); err != nil {

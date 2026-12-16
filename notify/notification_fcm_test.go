@@ -127,11 +127,12 @@ func TestFCMMessage(t *testing.T) {
 	req = &PushNotification{
 		Message:  "Test",
 		Platform: core.PlatFormAndroid,
-		Tokens:   make([]string, 501),
+		Tokens:   testTokens(501),
 	}
 
 	err = CheckMessage(req)
-	require.Error(t, err)
+	require.EqualError(t, err,
+		"you can specify up to 500 device registration tokens per invocation")
 
 	// Pass
 	req = &PushNotification{

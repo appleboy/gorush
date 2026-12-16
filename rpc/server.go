@@ -75,13 +75,8 @@ func (s *Server) Send(
 	notification := newPushNotification(in)
 
 	// Count before sending: the send goroutine may rewrite Tokens/Fids on retry.
-	// Mirror the router: FIDs are only targets on Android; on other platforms
-	// the push is rejected for carrying FIDs.
-	targets := len(notification.Tokens)
-	if notification.Platform == core.PlatFormAndroid {
-		targets += len(notification.Fids)
-	}
-	counts, err := safeIntToInt32(targets)
+	// Same counting as the HTTP router.
+	counts, err := safeIntToInt32(notification.TargetCount())
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}

@@ -170,11 +170,19 @@ func TestCheckPushConfAllPlatformsValid(t *testing.T) {
 }
 
 func testFids(n int) []string {
-	fids := make([]string, n)
-	for i := range fids {
-		fids[i] = fmt.Sprintf("fid%d", i)
+	return testTargets("fid", n)
+}
+
+func testTokens(n int) []string {
+	return testTargets("token", n)
+}
+
+func testTargets(prefix string, n int) []string {
+	targets := make([]string, n)
+	for i := range targets {
+		targets[i] = fmt.Sprintf("%s%d", prefix, i)
 	}
-	return fids
+	return targets
 }
 
 func TestCheckMessageFids(t *testing.T) {
@@ -210,7 +218,7 @@ func TestCheckMessageFids(t *testing.T) {
 			name: "android combined 500 is allowed",
 			req: &PushNotification{
 				Platform: core.PlatFormAndroid,
-				Tokens:   make([]string, 250),
+				Tokens:   testTokens(250),
 				Fids:     testFids(250),
 			},
 		},
@@ -218,7 +226,7 @@ func TestCheckMessageFids(t *testing.T) {
 			name: "android combined over 500 is rejected",
 			req: &PushNotification{
 				Platform: core.PlatFormAndroid,
-				Tokens:   make([]string, 300),
+				Tokens:   testTokens(300),
 				Fids:     testFids(201),
 			},
 			wantErr: "you can specify up to 500 device registration tokens per invocation",
@@ -248,6 +256,14 @@ func TestCheckMessageFids(t *testing.T) {
 				Fids:     []string{"fid1", ""},
 			},
 			wantErr: "the fid cannot be empty",
+		},
+		{
+			name: "android empty token among valid ones is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   []string{"token1", ""},
+			},
+			wantErr: "the device token cannot be empty",
 		},
 		{
 			name: "ios with fids is rejected",

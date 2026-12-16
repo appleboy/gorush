@@ -156,6 +156,27 @@ func (p *PushNotification) IsTopic() bool {
 	return false
 }
 
+// HasTarget reports whether the notification names anything to send to:
+// device tokens, FIDs, a legacy "to" token, or an FCM/HMS topic or condition.
+func (p *PushNotification) HasTarget() bool {
+	return len(p.Tokens) > 0 || len(p.Fids) > 0 || p.To != "" || p.IsTopic()
+}
+
+// TargetCount returns how many messages the notification fans out to:
+// one per token, one per FID (Android only; other platforms reject FIDs),
+// and one for a topic or condition on FCM/HMS. On iOS the topic is the
+// apns-topic header, not an extra target.
+func (p *PushNotification) TargetCount() int {
+	count := len(p.Tokens)
+	if p.Platform == core.PlatFormAndroid {
+		count += len(p.Fids)
+	}
+	if p.IsTopic() {
+		count++
+	}
+	return count
+}
+
 // errFidsAndroidOnly is returned when a non-Android request carries FIDs.
 var errFidsAndroidOnly = errors.New("fids is only supported for Android (FCM)")
 
@@ -173,9 +194,15 @@ func CheckMessage(req *PushNotification) error {
 		return errFidsAndroidOnly
 	}
 
-	// An empty FID makes FCM reject the whole batch, valid targets included.
+	// An empty FID or token makes FCM reject the whole batch, valid targets
+	// included.
 	if slices.Contains(req.Fids, "") {
 		msg = "the fid cannot be empty"
+		logx.LogAccess.Debug(msg)
+		return errors.New(msg)
+	}
+	if req.Platform == core.PlatFormAndroid && slices.Contains(req.Tokens, "") {
+		msg = "the device token cannot be empty"
 		logx.LogAccess.Debug(msg)
 		return errors.New(msg)
 	}
