@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/appleboy/gorush/config"
@@ -181,9 +182,13 @@ func AuthMiddleware(auth core.Authenticator) gin.HandlerFunc {
 		header := c.GetHeader("Authorization")
 		token, ok := core.ParseBearerToken(header)
 		if !ok {
+			// RFC 6750 section 3: no error code when the request carries no
+			// Bearer credentials (no header, or another scheme such as
+			// Basic); invalid_request when a Bearer header is malformed.
+			// The status stays 401 for compatibility with existing callers.
 			challenge := `Bearer realm="gorush"`
-			if header != "" {
-				challenge += `, error="invalid_token"`
+			if isBearerScheme(header) {
+				challenge += `, error="invalid_request"`
 			}
 			c.Header("WWW-Authenticate", challenge)
 			abortWithError(
@@ -219,6 +224,13 @@ func AuthMiddleware(auth core.Authenticator) gin.HandlerFunc {
 		c.Request = c.Request.WithContext(core.WithPrincipal(c.Request.Context(), principal))
 		c.Next()
 	}
+}
+
+// isBearerScheme reports whether an Authorization header uses the Bearer
+// scheme (case-insensitive), whether or not the rest of it is well formed.
+func isBearerScheme(header string) bool {
+	scheme, _, _ := strings.Cut(header, " ")
+	return strings.EqualFold(scheme, "Bearer")
 }
 
 // RequireScope rejects requests whose principal lacks scope with 403 and an

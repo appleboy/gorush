@@ -34,6 +34,7 @@ type fakeIssuer struct {
 
 	mu       sync.Mutex
 	hangJWKS bool
+	failJWKS bool
 	release  chan struct{}
 }
 
@@ -68,6 +69,13 @@ func (f *fakeIssuer) setHangJWKS(hang bool) {
 	f.hangJWKS = hang
 }
 
+// setFailJWKS makes the JWKS endpoint answer 500.
+func (f *fakeIssuer) setFailJWKS(fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failJWKS = fail
+}
+
 func (f *fakeIssuer) discovery(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -82,7 +90,12 @@ func (f *fakeIssuer) discovery(w http.ResponseWriter, _ *http.Request) {
 func (f *fakeIssuer) jwks(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	hang := f.hangJWKS
+	fail := f.failJWKS
 	f.mu.Unlock()
+	if fail {
+		http.Error(w, "boom", http.StatusInternalServerError)
+		return
+	}
 	if hang {
 		select {
 		case <-f.release:

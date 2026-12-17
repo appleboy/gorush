@@ -486,6 +486,14 @@ func ValidateOAuth(o *SectionAPIAuthOAuth) error {
 	if o.VerifyTimeout <= 0 {
 		return fmt.Errorf("api.auth.oauth.verify_timeout must be positive, got %s", o.VerifyTimeout)
 	}
+	// A bare integer such as "verify_timeout: 5" decodes as nanoseconds,
+	// which would time out every verification.
+	if o.VerifyTimeout < time.Millisecond {
+		return fmt.Errorf(
+			"api.auth.oauth.verify_timeout %s is too small; use a unit such as 5s",
+			o.VerifyTimeout,
+		)
+	}
 	return nil
 }
 

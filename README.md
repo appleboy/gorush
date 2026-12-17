@@ -366,7 +366,7 @@ exits if the issuer can't be reached.
 | ------------------------ | ------------------------------------------------------------------- | ------------------ |
 | Missing or invalid token | `401`, `WWW-Authenticate: Bearer realm="gorush", error="invalid_token"`                                 | `Unauthenticated`  |
 | Valid token, no scope    | `403`, `WWW-Authenticate: Bearer realm="gorush", error="insufficient_scope", scope="push:send"` | `PermissionDenied` |
-| Verification timed out   | `503`, retry later                                                  | `Unavailable`      |
+| Issuer keys unavailable  | `503`, retry later                                                  | `Unavailable`      |
 
 See [docs/oauth.md](docs/oauth.md) for the full guide: every option and
 environment variable, a Signet quick start, Keycloak and Auth0 examples,

@@ -1003,6 +1003,12 @@ func TestValidateOAuth(t *testing.T) {
 		{"rule 4: negative timeout", func(o *SectionAPIAuthOAuth) {
 			o.VerifyTimeout = -time.Second
 		}, "verify_timeout"},
+		{"rule 4: bare number is nanoseconds", func(o *SectionAPIAuthOAuth) {
+			o.VerifyTimeout = 5
+		}, "too small"},
+		{"rule 4: one millisecond is allowed", func(o *SectionAPIAuthOAuth) {
+			o.VerifyTimeout = time.Millisecond
+		}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

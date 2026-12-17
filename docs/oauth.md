@@ -126,9 +126,9 @@ api:
 | `issuer`             | string / `""`            | Must equal the token `iss` byte for byte. Signet: its `BASE_URL`. Keycloak: `https://kc.example.com/realms/<realm>`. Required when enabled. |
 | `audience`           | string / `""`            | The token `aud` must contain it. Signet: the RFC 8707 `resource` value the caller requests. Required unless `skip_audience` is true. |
 | `skip_audience`      | bool / `false`           | Explicit opt-out for IdPs that emit no `aud`. Can't be combined with `audience`. |
-| `required_claims`    | map[string]string / `{}` | Every pair must match a **string** claim in the token exactly, otherwise `401`. Signet **must** set `type: access`. YAML keys are lower-cased by the config loader, so use lower-case claim names. |
+| `required_claims`    | map[string]string / `{}` | Every pair must match a claim in the token exactly, otherwise `401`. String, boolean (`true`/`false`) and numeric claims are compared by their string form. Signet **must** set `type: access`. YAML keys are lower-cased by the config loader, so a claim name that has no exact match is matched case-insensitively. |
 | `allowed_client_ids` | []string / `[]`          | When non-empty, the token `client_id` claim must be in the list, otherwise `401`. |
-| `verify_timeout`     | duration / `5s`          | Upper bound for verifying one token, including a JWKS refresh. A timeout while the caller is still connected returns `503`. |
+| `verify_timeout`     | duration / `5s`          | Upper bound for verifying one token, including a JWKS refresh. A timeout while the caller is still connected returns `503`. Must be at least `1ms`; always give a unit (`5` would mean 5 nanoseconds). |
 | `scopes.push`        | string / `""`            | Scope required by `POST /api/push` and gRPC `Send`. Empty means a valid token is enough. |
 | `scopes.read`        | string / `""`            | Scope required by the stat, config, sys stats and metrics endpoints. Empty means a valid token is enough. |
 
@@ -162,7 +162,8 @@ gorush refuses to start, with an error naming the option, when:
 1. `enabled` is true and `issuer` is empty.
 2. `enabled` is true, `audience` is empty and `skip_audience` is false.
 3. `audience` is set and `skip_audience` is true.
-4. `verify_timeout` is zero or negative.
+4. `verify_timeout` is below `1ms` (zero, negative, or a bare number without a
+   unit).
 5. `GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS` is malformed.
 6. OIDC discovery fails: the issuer is unreachable, or the discovery document
    reports a different `issuer`.
@@ -527,10 +528,11 @@ envFrom:
 
 | Situation | HTTP | `WWW-Authenticate` | gRPC | Caller action |
 | --------- | ---- | ------------------ | ---- | ------------- |
-| No `Authorization` header | `401` | `Bearer realm="gorush"` | `Unauthenticated` | Send a token. |
+| No `Authorization` header, or a non-Bearer scheme such as `Basic` | `401` | `Bearer realm="gorush"` | `Unauthenticated` | Send a Bearer token. |
+| Malformed Bearer header (`Bearer` with no token, extra values, double space) | `401` | `Bearer realm="gorush", error="invalid_request"` | `Unauthenticated` | Send exactly `Authorization: Bearer <token>`. |
 | Invalid, expired, wrong `iss`/`aud`, failed `required_claims` or `allowed_client_ids` | `401` | `Bearer realm="gorush", error="invalid_token"` | `Unauthenticated` | Get a new token; check the IdP config. |
 | Valid token without the route's scope | `403` | `Bearer realm="gorush", error="insufficient_scope", scope="<scope>"` | `PermissionDenied` | Request a token with that scope. |
-| Verification didn't finish within `verify_timeout` (JWKS fetch hung) | `503` | none | `Unavailable` | Retry with backoff; the token may be fine. |
+| The issuer's keys couldn't be fetched: the JWKS fetch timed out (`verify_timeout`), was refused, or returned an HTTP error | `503` | none | `Unavailable` | Retry with backoff; the token may be fine. |
 
 The HTTP body is always `{"code": <status>, "message": "..."}`. Responses and
 logs never contain the token.
@@ -563,9 +565,10 @@ logs never contain the token.
   valid.
 - **Set `required_claims`** for any IdP that signs refresh or ID tokens with the
   same key as access tokens (Signet: `{type: access}`).
-- **Known limitation: a failing JWKS endpoint returns `401`, not `503`.** Only a
-  JWKS fetch that *times out* is reported as `503`. If the JWKS endpoint answers
-  with an HTTP error (for example 500), the underlying OIDC library reports it
-  as an ordinary verification failure and gorush returns `401`. This only
-  happens when gorush needs to fetch keys (first request, or a new `kid` after
-  key rotation); the caller can retry with a fresh token.
+- **Issuer outages return `503`, not `401`.** gorush only contacts the JWKS
+  endpoint when it needs keys (first request, or a new `kid` after key
+  rotation). If that fetch times out, is refused, or gets an HTTP error, gorush
+  returns `503` so callers retry instead of discarding a good token. The
+  underlying OIDC library reports these failures as plain text, so gorush
+  recognizes them by its `fetching keys` message; a library upgrade that
+  changes that text would turn them back into `401`.

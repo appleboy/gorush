@@ -123,6 +123,35 @@ func TestOAuthJWKSTimeoutIsUnavailable(t *testing.T) {
 	assert.NotErrorIs(t, err, core.ErrInvalidToken)
 }
 
+func TestOAuthJWKSErrorIsUnavailable(t *testing.T) {
+	fi := newFakeIssuer(t)
+	a := newTestOAuth(t, oauthConfig(fi.URL()))
+	fi.setFailJWKS(true)
+
+	p, err := a.Authenticate(t.Context(), fi.sign(t, nil))
+	assert.Nil(t, p)
+	require.ErrorIs(t, err, core.ErrAuthUnavailable)
+	assert.NotErrorIs(t, err, core.ErrInvalidToken)
+}
+
+func TestOAuthRequiredClaimsCaseAndScalars(t *testing.T) {
+	fi := newFakeIssuer(t)
+	o := oauthConfig(fi.URL())
+	// Viper lowercases YAML map keys; booleans and numbers arrive as strings.
+	o.RequiredClaims = map[string]string{"tokenuse": "access", "email_verified": "true", "ver": "2"}
+	a := newTestOAuth(t, o)
+
+	_, err := a.Authenticate(t.Context(), fi.sign(t, map[string]any{
+		"tokenUse": "access", "email_verified": true, "ver": 2,
+	}))
+	require.NoError(t, err)
+
+	_, err = a.Authenticate(t.Context(), fi.sign(t, map[string]any{
+		"tokenUse": "access", "email_verified": false, "ver": 2,
+	}))
+	require.ErrorIs(t, err, core.ErrInvalidToken)
+}
+
 func TestOAuthCanceledRequestIsInvalid(t *testing.T) {
 	fi := newFakeIssuer(t)
 	a := newTestOAuth(t, oauthConfig(fi.URL()))

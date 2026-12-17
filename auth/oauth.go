@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/appleboy/gorush/config"
@@ -117,7 +119,7 @@ func (a *OAuthAuthenticator) checkPolicy(info *jwksauth.TokenInfo) error {
 			return fmt.Errorf("decode claims: %w", err)
 		}
 		for key, want := range a.requiredClaims {
-			got, ok := payload[key].(string)
+			got, ok := claimString(lookupClaim(payload, key))
 			if !ok || got != want {
 				return fmt.Errorf("required claim %q does not match", key)
 			}
@@ -129,9 +131,41 @@ func (a *OAuthAuthenticator) checkPolicy(info *jwksauth.TokenInfo) error {
 	return nil
 }
 
+// lookupClaim returns payload[key], falling back to a case-insensitive match.
+// Viper lowercases YAML map keys, so a configured "tokenUse" arrives here as
+// "tokenuse" and an exact lookup alone would never match.
+func lookupClaim(payload map[string]any, key string) any {
+	if v, ok := payload[key]; ok {
+		return v
+	}
+	for k, v := range payload {
+		if strings.EqualFold(k, key) {
+			return v
+		}
+	}
+	return nil
+}
+
+// claimString renders a scalar claim value as the string form used in
+// api.auth.oauth.required_claims (which only holds strings), so boolean and
+// numeric claims such as email_verified: true can be required too.
+func claimString(v any) (string, bool) {
+	switch val := v.(type) {
+	case string:
+		return val, true
+	case bool:
+		return strconv.FormatBool(val), true
+	case float64:
+		return strconv.FormatFloat(val, 'f', -1, 64), true
+	default:
+		return "", false
+	}
+}
+
 // isTransient reports whether err means verification could not complete
 // (rather than the token being bad): the verify deadline expired, or the
-// error wraps a context error, while the caller's own context is still alive.
+// error wraps a context error, or the JWKS could not be fetched, while the
+// caller's own context is still alive.
 // It extends sdk-go's unexported isTransientVerifyError with the verifyCtx
 // check, because go-oidc does not keep context errors in the chain.
 func isTransient(reqCtx, verifyCtx context.Context, err error) bool {
@@ -140,5 +174,10 @@ func isTransient(reqCtx, verifyCtx context.Context, err error) bool {
 	}
 	return verifyCtx.Err() != nil ||
 		errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, context.Canceled)
+		errors.Is(err, context.Canceled) ||
+		// go-oidc reports a failed JWKS refresh (connection refused, HTTP
+		// 5xx, undecodable key set) as "fetching keys ...", formatted with
+		// %v so no typed error survives. That is an issuer outage, not a bad
+		// token.
+		strings.Contains(err.Error(), "fetching keys")
 }

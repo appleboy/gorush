@@ -1287,6 +1287,45 @@ func TestOAuthInvalidAndUnavailable(t *testing.T) {
 	assert.Equal(t, submitted, q.SubmittedTasks(), "rejected requests must not enqueue")
 }
 
+func TestAuthMiddlewareChallengeByHeaderShape(t *testing.T) {
+	cfg := oauthScopedConfig()
+	cfg.Android.Enabled = true
+	engine := routerEngine(cfg, q, oauthStub())
+	body := `{"notifications":[{"tokens":["t"],"platform":2,"message":"hi"}]}`
+	rt := authRoute{http.MethodPost, cfg.API.PushURI, body}
+
+	const (
+		noError        = `Bearer realm="gorush"`
+		invalidRequest = `Bearer realm="gorush", error="invalid_request"`
+		invalidToken   = `Bearer realm="gorush", error="invalid_token"`
+	)
+	tests := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{"no header", "", noError},
+		{"basic scheme", "Basic czNjcmV0", noError},
+		{"token without scheme", "push-token", noError},
+		{"scheme only", "Bearer", invalidRequest},
+		{"empty token", "Bearer ", invalidRequest},
+		{"extra token", "Bearer push-token extra", invalidRequest},
+		{"double space", "Bearer  push-token", invalidRequest},
+		{"lowercase scheme malformed", "bearer a b", invalidRequest},
+		{"well-formed but rejected", "Bearer refresh-token", invalidToken},
+	}
+
+	submitted := q.SubmittedTasks()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := doAuthRequest(t, engine, rt, tt.header)
+			assert.Equal(t, http.StatusUnauthorized, w.Code)
+			assert.Equal(t, tt.want, w.Header().Get("WWW-Authenticate"))
+		})
+	}
+	assert.Equal(t, submitted, q.SubmittedTasks(), "rejected requests must not enqueue")
+}
+
 func TestOAuthPublicRoutesStayOpen(t *testing.T) {
 	cfg := oauthScopedConfig()
 	engine := routerEngine(cfg, q, oauthStub())
