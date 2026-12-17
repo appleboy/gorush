@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -817,4 +818,233 @@ func TestSanitizedCopyEmptyFields(t *testing.T) {
 	assert.Empty(t, sanitized.Queue.Redis.Password)
 	assert.Empty(t, sanitized.Stat.Redis.Username)
 	assert.Empty(t, sanitized.Stat.Redis.Password)
+}
+
+func TestOAuthDefaults(t *testing.T) {
+	for _, path := range []string{"", "testdata/config.yml"} {
+		var (
+			conf *ConfYaml
+			err  error
+		)
+		if path == "" {
+			conf, err = LoadConf()
+		} else {
+			conf, err = LoadConf(path)
+		}
+		require.NoError(t, err)
+		o := conf.API.Auth.OAuth
+		assert.False(t, o.Enabled)
+		assert.Empty(t, o.Issuer)
+		assert.Empty(t, o.Audience)
+		assert.False(t, o.SkipAudience)
+		assert.Empty(t, o.RequiredClaims)
+		assert.Empty(t, o.AllowedClientIDs)
+		assert.Equal(t, 5*time.Second, o.VerifyTimeout)
+		assert.Empty(t, o.Scopes.Push)
+		assert.Empty(t, o.Scopes.Read)
+		require.NoError(t, ValidateConfig(conf))
+	}
+}
+
+func TestOAuthFromYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oauth.yml")
+	content := `api:
+  auth:
+    oauth:
+      enabled: true
+      issuer: "https://idp.example.com"
+      audience: "https://gorush.example.com"
+      required_claims: {type: access, tier: prod}
+      allowed_client_ids: ["svc-a", "svc-b"]
+      verify_timeout: 2s
+      scopes: {push: "push:send", read: "stats:read"}
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	conf, err := LoadConf(path)
+	require.NoError(t, err)
+	o := conf.API.Auth.OAuth
+	assert.True(t, o.Enabled)
+	assert.Equal(t, "https://idp.example.com", o.Issuer)
+	assert.Equal(t, "https://gorush.example.com", o.Audience)
+	assert.Equal(t, map[string]string{"type": "access", "tier": "prod"}, o.RequiredClaims)
+	assert.Equal(t, []string{"svc-a", "svc-b"}, o.AllowedClientIDs)
+	assert.Equal(t, 2*time.Second, o.VerifyTimeout)
+	assert.Equal(t, "push:send", o.Scopes.Push)
+	assert.Equal(t, "stats:read", o.Scopes.Read)
+	require.NoError(t, ValidateConfig(conf))
+}
+
+func TestOAuthFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ENABLED", "true")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ISSUER", "https://signet.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_AUDIENCE", "https://gorush.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SKIP_AUDIENCE", "false")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS", "billing-svc notify-svc")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_VERIFY_TIMEOUT", "7s")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SCOPES_PUSH", "push:send")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SCOPES_READ", "stats:read")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS", "type=access tier=prod")
+
+	conf, err := LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	o := conf.API.Auth.OAuth
+	assert.True(t, o.Enabled)
+	assert.Equal(t, "https://signet.example.com", o.Issuer)
+	assert.Equal(t, "https://gorush.example.com", o.Audience)
+	assert.False(t, o.SkipAudience)
+	assert.Equal(t, []string{"billing-svc", "notify-svc"}, o.AllowedClientIDs)
+	assert.Equal(t, 7*time.Second, o.VerifyTimeout)
+	assert.Equal(t, "push:send", o.Scopes.Push)
+	assert.Equal(t, "stats:read", o.Scopes.Read)
+	assert.Equal(t, map[string]string{"type": "access", "tier": "prod"}, o.RequiredClaims)
+	require.NoError(t, ValidateConfig(conf))
+}
+
+func TestOAuthSkipAudienceFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SKIP_AUDIENCE", "true")
+	conf, err := LoadConf()
+	require.NoError(t, err)
+	assert.True(t, conf.API.Auth.OAuth.SkipAudience)
+}
+
+func TestOAuthRequiredClaimsEnv(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     string
+		want    map[string]string
+		wantErr string
+	}{
+		{"one pair", "type=access", map[string]string{"type": "access"}, ""},
+		{
+			"two pairs", "type=access tier=prod",
+			map[string]string{"type": "access", "tier": "prod"},
+			"",
+		},
+		{"value with equals", "k=a=b", map[string]string{"k": "a=b"}, ""},
+		{"empty", "", map[string]string{}, ""},
+		{"blank", "   ", map[string]string{}, ""},
+		{"missing equals", "type", nil, `"type"`},
+		{"missing key", "=x", nil, `"=x"`},
+		{"missing value", "type=", nil, `"type="`},
+		{"one bad among good", "type=access tier", nil, `"tier"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS", tt.env)
+			conf, err := LoadConf("testdata/config.yml")
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "required_claims")
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, conf.API.Auth.OAuth.RequiredClaims)
+		})
+	}
+}
+
+func TestParseRequiredClaims(t *testing.T) {
+	got, err := parseRequiredClaims(map[string]any{"type": "access", "n": 1, "b": true})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"type": "access", "n": "1", "b": "true"}, got)
+
+	got, err = parseRequiredClaims(map[string]string{"type": "access"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"type": "access"}, got)
+
+	got, err = parseRequiredClaims(nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = parseRequiredClaims(42)
+	require.Error(t, err)
+}
+
+func TestValidateOAuth(t *testing.T) {
+	valid := func() SectionAPIAuthOAuth {
+		return SectionAPIAuthOAuth{
+			Enabled:       true,
+			Issuer:        "https://idp.example.com",
+			Audience:      "https://gorush.example.com",
+			VerifyTimeout: 5 * time.Second,
+		}
+	}
+	tests := []struct {
+		name    string
+		mutate  func(o *SectionAPIAuthOAuth)
+		wantErr string
+	}{
+		{"valid", func(o *SectionAPIAuthOAuth) {}, ""},
+		{"disabled ignores everything", func(o *SectionAPIAuthOAuth) {
+			*o = SectionAPIAuthOAuth{}
+		}, ""},
+		{"skip audience", func(o *SectionAPIAuthOAuth) {
+			o.Audience = ""
+			o.SkipAudience = true
+		}, ""},
+		{
+			"rule 1: no issuer",
+			func(o *SectionAPIAuthOAuth) { o.Issuer = " " },
+			"issuer is required",
+		},
+		{
+			"rule 2: no audience", func(o *SectionAPIAuthOAuth) { o.Audience = "" },
+			"audience is required",
+		},
+		{"rule 3: audience and skip", func(o *SectionAPIAuthOAuth) {
+			o.SkipAudience = true
+		}, "mutually exclusive"},
+		{
+			"rule 4: zero timeout", func(o *SectionAPIAuthOAuth) { o.VerifyTimeout = 0 },
+			"verify_timeout",
+		},
+		{"rule 4: negative timeout", func(o *SectionAPIAuthOAuth) {
+			o.VerifyTimeout = -time.Second
+		}, "verify_timeout"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o := valid()
+			tt.mutate(&o)
+			err := ValidateOAuth(&o)
+			cfg := &ConfYaml{}
+			cfg.API.Auth.OAuth = o
+			cfgErr := ValidateConfig(cfg)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				require.NoError(t, cfgErr)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+			require.Error(t, cfgErr)
+			assert.Contains(t, cfgErr.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestOAuthVerifyTimeoutEnvZeroFailsValidation(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ENABLED", "true")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ISSUER", "https://idp.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_AUDIENCE", "https://gorush.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_VERIFY_TIMEOUT", "0s")
+	conf, err := LoadConf()
+	require.NoError(t, err)
+	require.Error(t, ValidateConfig(conf))
+}
+
+func TestSanitizedCopyKeepsOAuthFields(t *testing.T) {
+	cfg := &ConfYaml{}
+	cfg.API.Auth.Tokens = []string{"s3cret"}
+	cfg.API.Auth.OAuth = SectionAPIAuthOAuth{
+		Enabled:        true,
+		Issuer:         "https://idp.example.com",
+		Audience:       "https://gorush.example.com",
+		RequiredClaims: map[string]string{"type": "access"},
+	}
+	s := cfg.SanitizedCopy()
+	assert.Equal(t, []string{"[REDACTED]"}, s.API.Auth.Tokens)
+	assert.Equal(t, cfg.API.Auth.OAuth, s.API.Auth.OAuth)
 }

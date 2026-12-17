@@ -1,9 +1,82 @@
 package core
 
 import (
+	"context"
 	"crypto/subtle"
+	"errors"
+	"slices"
 	"strings"
 )
+
+// Authentication error classes. Authenticators return errors that wrap one of
+// these sentinels so the HTTP and gRPC layers can map them to status codes.
+var (
+	// ErrInvalidToken means the credential is missing, malformed, or failed
+	// verification or policy. HTTP 401, gRPC Unauthenticated.
+	ErrInvalidToken = errors.New("invalid token")
+	// ErrInsufficientScope means the credential is valid but lacks a scope
+	// the route requires. HTTP 403, gRPC PermissionDenied.
+	ErrInsufficientScope = errors.New("insufficient scope")
+	// ErrAuthUnavailable means verification could not complete (for example
+	// a JWKS fetch timed out) and the token may still be valid.
+	// HTTP 503, gRPC Unavailable.
+	ErrAuthUnavailable = errors.New("authenticator unavailable")
+)
+
+// StaticSubject is the Principal subject used for static bearer tokens.
+const StaticSubject = "static"
+
+// Principal is the authenticated caller.
+type Principal struct {
+	// Subject is StaticSubject for static tokens and the JWT "sub" otherwise.
+	Subject string
+	// ClientID is the JWT "client_id"; empty for static tokens.
+	ClientID string
+	// Scopes are the OAuth scopes granted to the token.
+	Scopes []string
+	// AllScopes is true for static tokens: they pass every scope check.
+	AllScopes bool
+}
+
+// HasScope reports whether the principal may use scope. An empty scope means
+// "no scope required" and always passes.
+func (p *Principal) HasScope(scope string) bool {
+	if scope == "" {
+		return true
+	}
+	if p == nil {
+		return false
+	}
+	return p.AllScopes || slices.Contains(p.Scopes, scope)
+}
+
+// Authenticator verifies a bearer token and returns the caller's Principal.
+type Authenticator interface {
+	// Enabled reports whether authentication is required at all. A disabled
+	// authenticator keeps the API open, which preserves the behavior of
+	// configs that set neither static tokens nor OAuth.
+	Enabled() bool
+	// Authenticate verifies bearerToken (without the "Bearer " prefix).
+	// Errors wrap ErrInvalidToken or ErrAuthUnavailable and never contain
+	// the token itself.
+	Authenticate(ctx context.Context, bearerToken string) (*Principal, error)
+}
+
+type principalKey struct{}
+
+// WithPrincipal returns a copy of ctx carrying p.
+func WithPrincipal(ctx context.Context, p *Principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, p)
+}
+
+// PrincipalFromContext returns the Principal stored by WithPrincipal, if any.
+func PrincipalFromContext(ctx context.Context) (*Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(*Principal)
+	return p, ok && p != nil
+}
+
+// Compile-time check that *TokenAuth implements Authenticator.
+var _ Authenticator = (*TokenAuth)(nil)
 
 // TokenAuth validates static bearer tokens using constant-time comparison.
 // A zero-value or empty TokenAuth is disabled and accepts every request.
@@ -42,6 +115,15 @@ func (a *TokenAuth) Valid(token string) bool {
 		match |= subtle.ConstantTimeCompare(given, t)
 	}
 	return match == 1
+}
+
+// Authenticate implements Authenticator for static tokens. A match returns a
+// principal that carries every scope; anything else returns ErrInvalidToken.
+func (a *TokenAuth) Authenticate(_ context.Context, bearerToken string) (*Principal, error) {
+	if !a.Valid(bearerToken) {
+		return nil, ErrInvalidToken
+	}
+	return &Principal{Subject: StaticSubject, AllScopes: true}, nil
 }
 
 // ValidAuthorization validates an "Authorization" header value of the form

@@ -18,11 +18,13 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// RunHTTPServer provide run http or https protocol.
+// RunHTTPServer provide run http or https protocol. auth guards the protected
+// routes; nil falls back to the static tokens in cfg.API.Auth.Tokens.
 func RunHTTPServer(
 	ctx context.Context,
 	cfg *config.ConfYaml,
 	q *queue.Queue,
+	auth core.Authenticator,
 	s ...*http.Server,
 ) (err error) {
 	var server *http.Server
@@ -32,17 +34,19 @@ func RunHTTPServer(
 		return nil
 	}
 
+	auth = staticAuthIfNil(cfg, auth)
+
 	if len(s) == 0 {
 		//nolint:gosec // server timeouts are handled by the reverse proxy in production
 		server = &http.Server{
 			Addr:    cfg.Core.Address + ":" + cfg.Core.Port,
-			Handler: routerEngine(cfg, q),
+			Handler: routerEngine(cfg, q, auth),
 		}
 	} else {
 		server = s[0]
 	}
 
-	if !core.NewTokenAuth(cfg.API.Auth.Tokens).Enabled() {
+	if !auth.Enabled() {
 		logx.LogAccess.Warn(
 			"HTTP API authentication is disabled: anyone who can reach this server " +
 				"can send push notifications and read stats/config. Set api.auth.tokens " +
@@ -52,7 +56,7 @@ func RunHTTPServer(
 
 	logx.LogAccess.Info("HTTPD server is running on " + cfg.Core.Port + " port.")
 	if cfg.Core.AutoTLS.Enabled {
-		return startServer(ctx, autoTLSServer(cfg, q), cfg)
+		return startServer(ctx, autoTLSServer(cfg, q, auth), cfg)
 	} else if cfg.Core.SSL {
 		config := &tls.Config{
 			MinVersion: tls.VersionTLS12,

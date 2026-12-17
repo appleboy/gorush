@@ -100,7 +100,7 @@ func TestAuthUnaryInterceptor(t *testing.T) {
 				return "ok", nil
 			}
 
-			resp, err := authUnaryInterceptor(tt.tokens)(
+			resp, err := authUnaryInterceptor(core.NewTokenAuth(tt.tokens), "")(
 				tt.ctx, nil, &grpc.UnaryServerInfo{FullMethod: tt.method}, handler,
 			)
 
@@ -223,3 +223,112 @@ func TestSendCountsIncludeFids(t *testing.T) {
 // 	}
 // 	conn.Close()
 // }
+
+// stubAuth maps bearer tokens to principals or errors so the gRPC layer's
+// status mapping can be tested without a real issuer.
+type stubAuth map[string]stubResult
+
+type stubResult struct {
+	p   *core.Principal
+	err error
+}
+
+func (s stubAuth) Enabled() bool { return true }
+
+func (s stubAuth) Authenticate(_ context.Context, token string) (*core.Principal, error) {
+	if r, ok := s[token]; ok {
+		return r.p, r.err
+	}
+	return nil, core.ErrInvalidToken
+}
+
+func TestAuthUnaryInterceptorOAuth(t *testing.T) {
+	auth := stubAuth{
+		"push-token":   {p: &core.Principal{Subject: "svc", Scopes: []string{"push:send"}}},
+		"read-token":   {p: &core.Principal{Subject: "svc", Scopes: []string{"stats:read"}}},
+		"static-token": {p: &core.Principal{Subject: core.StaticSubject, AllScopes: true}},
+		"slow-token":   {err: core.ErrAuthUnavailable},
+	}
+	ctxWith := func(kv ...string) context.Context {
+		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(kv...))
+	}
+
+	tests := []struct {
+		name      string
+		pushScope string
+		method    string
+		ctx       context.Context
+		wantCode  codes.Code
+	}{
+		{
+			"push token",
+			"push:send",
+			sendMethod,
+			ctxWith("authorization", "Bearer push-token"),
+			codes.OK,
+		},
+		{
+			"static token has all scopes", "push:send", sendMethod,
+			ctxWith("authorization", "Bearer static-token"), codes.OK,
+		},
+		{
+			"read-only token", "push:send", sendMethod,
+			ctxWith("authorization", "Bearer read-token"), codes.PermissionDenied,
+		},
+		{
+			"empty push scope disables check", "", sendMethod,
+			ctxWith("authorization", "Bearer read-token"), codes.OK,
+		},
+		{
+			"garbage token", "push:send", sendMethod,
+			ctxWith("authorization", "Bearer garbage"), codes.Unauthenticated,
+		},
+		{
+			"verifier unavailable", "push:send", sendMethod,
+			ctxWith("authorization", "Bearer slow-token"), codes.Unavailable,
+		},
+		{"no metadata", "push:send", sendMethod, context.Background(), codes.Unauthenticated},
+		{
+			"health check without metadata", "push:send", healthCheckMethod,
+			context.Background(), codes.OK,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got *core.Principal
+			handler := func(ctx context.Context, req any) (any, error) {
+				got, _ = core.PrincipalFromContext(ctx)
+				return "ok", nil
+			}
+
+			resp, err := authUnaryInterceptor(auth, tt.pushScope)(
+				tt.ctx, nil, &grpc.UnaryServerInfo{FullMethod: tt.method}, handler,
+			)
+
+			if tt.wantCode == codes.OK {
+				require.NoError(t, err)
+				assert.Equal(t, "ok", resp)
+				if tt.method == sendMethod {
+					require.NotNil(t, got, "principal must reach the handler")
+				}
+				return
+			}
+
+			assert.Nil(t, resp)
+			assert.Nil(t, got, "handler must not run for rejected calls")
+			assert.Equal(t, tt.wantCode, status.Code(err))
+			assert.NotContains(t, err.Error(), "-token")
+		})
+	}
+}
+
+func TestAuthUnaryInterceptorNilAuth(t *testing.T) {
+	called := false
+	_, err := authUnaryInterceptor(nil, "push:send")(
+		context.Background(), nil, &grpc.UnaryServerInfo{FullMethod: sendMethod},
+		func(context.Context, any) (any, error) { called = true; return "ok", nil },
+	)
+	require.NoError(t, err)
+	assert.True(t, called)
+}

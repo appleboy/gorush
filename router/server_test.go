@@ -115,7 +115,7 @@ func TestRunNormalServer(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
-		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
+		assert.NoError(t, RunHTTPServer(ctx, cfg, q, nil))
 	}()
 
 	defer func() {
@@ -139,7 +139,7 @@ func TestRunTLSServer(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
-		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
+		assert.NoError(t, RunHTTPServer(ctx, cfg, q, nil))
 	}()
 
 	defer func() {
@@ -169,7 +169,7 @@ func TestRunTLSBase64Server(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
-		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
+		assert.NoError(t, RunHTTPServer(ctx, cfg, q, nil))
 	}()
 
 	defer func() {
@@ -188,7 +188,7 @@ func TestRunAutoTLSServer(t *testing.T) {
 	cfg.Core.AutoTLS.Enabled = true
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
-		assert.NoError(t, RunHTTPServer(ctx, cfg, q))
+		assert.NoError(t, RunHTTPServer(ctx, cfg, q, nil))
 	}()
 
 	defer func() {
@@ -208,7 +208,7 @@ func TestLoadTLSCertError(t *testing.T) {
 	cfg.Core.CertPath = "../config/config.yml"
 	cfg.Core.KeyPath = "../config/config.yml"
 
-	assert.Error(t, RunHTTPServer(t.Context(), cfg, q))
+	assert.Error(t, RunHTTPServer(t.Context(), cfg, q, nil))
 }
 
 func TestMissingTLSCertcfgg(t *testing.T) {
@@ -221,8 +221,8 @@ func TestMissingTLSCertcfgg(t *testing.T) {
 	cfg.Core.CertBase64 = ""
 	cfg.Core.KeyBase64 = ""
 
-	err := RunHTTPServer(t.Context(), cfg, q)
-	require.Error(t, RunHTTPServer(t.Context(), cfg, q))
+	err := RunHTTPServer(t.Context(), cfg, q, nil)
+	require.Error(t, RunHTTPServer(t.Context(), cfg, q, nil))
 	assert.Equal(t, "missing https cert config", err.Error())
 }
 
@@ -235,7 +235,7 @@ func TestRootHandler(t *testing.T) {
 	cfg.Log.Format = "json"
 
 	r.GET("/").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			data := r.Body.Bytes()
 
 			value, _ := jsonparser.GetString(data, "text")
@@ -251,7 +251,7 @@ func TestAPIStatusGoHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.GET("/api/stat/go").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			data := r.Body.Bytes()
 
 			value, _ := jsonparser.GetString(data, "go_version")
@@ -270,7 +270,7 @@ func TestAPIStatusAppHandler(t *testing.T) {
 	SetVersion(appVersion)
 
 	r.GET("/api/stat/app").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			data := r.Body.Bytes()
 
 			value, _ := jsonparser.GetString(data, "version")
@@ -291,7 +291,7 @@ func TestAPIConfigHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.GET("/api/config").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 
 			body := r.Body.String()
@@ -309,7 +309,7 @@ func TestMissingNotificationsParameter(t *testing.T) {
 
 	// missing notifications parameter.
 	r.POST("/api/push").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusBadRequest, r.Code)
 		})
 }
@@ -324,7 +324,7 @@ func TestEmptyNotifications(t *testing.T) {
 		SetJSON(gofight.D{
 			"notifications": []notify.PushNotification{},
 		}).
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusBadRequest, r.Code)
 		})
 }
@@ -352,7 +352,7 @@ func TestMutableContent(t *testing.T) {
 				},
 			},
 		}).
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			// json: cannot unmarshal number into Go struct field notify.PushNotification.mutable_content of type bool
 			assert.Equal(t, http.StatusBadRequest, r.Code)
 		})
@@ -381,7 +381,7 @@ func TestOutOfRangeMaxNotifications(t *testing.T) {
 				},
 			},
 		}).
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusBadRequest, r.Code)
 		})
 }
@@ -407,7 +407,7 @@ func TestSuccessPushHandler(t *testing.T) {
 				},
 			},
 		}).
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 		})
 }
@@ -418,7 +418,7 @@ func TestSysStatsHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.GET("/sys/stats").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 		})
 }
@@ -429,7 +429,7 @@ func TestMetricsHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.GET("/metrics").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 		})
 }
@@ -440,7 +440,7 @@ func TestGETHeartbeatHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.GET("/healthz").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 		})
 }
@@ -451,7 +451,7 @@ func TestHEADHeartbeatHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.HEAD("/healthz").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 		})
 }
@@ -463,7 +463,7 @@ func TestVersionHandler(t *testing.T) {
 	r := gofight.New()
 
 	r.GET("/version").
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 			data := r.Body.Bytes()
 
@@ -476,7 +476,7 @@ func TestVersionHandler(t *testing.T) {
 func TestDisabledHTTPServer(t *testing.T) {
 	cfg := initTest()
 	cfg.Core.Enabled = false
-	err := RunHTTPServer(t.Context(), cfg, q)
+	err := RunHTTPServer(t.Context(), cfg, q, nil)
 	cfg.Core.Enabled = true
 
 	require.NoError(t, err)
@@ -936,7 +936,7 @@ func TestFidOnlyPushIsAccepted(t *testing.T) {
 	r.POST("/api/push").
 		SetHeader(gofight.H{"Content-Type": "application/json"}).
 		SetBody(`{"notifications":[{"platform":2,"fids":["test-fid"],"message":"hello fid"}]}`).
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusOK, r.Code)
 			counts, err := jsonparser.GetInt(r.Body.Bytes(), "counts")
 			require.NoError(t, err)
@@ -954,7 +954,7 @@ func TestPushWithoutTokensOrFidsIsRejected(t *testing.T) {
 	r.POST("/api/push").
 		SetHeader(gofight.H{"Content-Type": "application/json"}).
 		SetBody(`{"notifications":[{"platform":2,"message":"nobody to send to"}]}`).
-		Run(routerEngine(cfg, q), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
+		Run(routerEngine(cfg, q, nil), func(r gofight.HTTPResponse, rq gofight.HTTPRequest) {
 			assert.Equal(t, http.StatusBadRequest, r.Code)
 		})
 }
@@ -1033,7 +1033,7 @@ func TestAuthMiddlewareProtectedRoutesRejectInvalid(t *testing.T) {
 	// Platform enabled: if auth failed open, the push would be enqueued.
 	cfg.Android.Enabled = true
 	cfg.API.Auth.Tokens = []string{"s3cret", "other"}
-	engine := routerEngine(cfg, q)
+	engine := routerEngine(cfg, q, nil)
 
 	invalid := []struct {
 		name   string
@@ -1074,7 +1074,7 @@ func TestAuthMiddlewareProtectedRoutesAcceptValid(t *testing.T) {
 	// Platform disabled so the push is accepted without contacting FCM.
 	cfg.Android.Enabled = false
 	cfg.API.Auth.Tokens = []string{"s3cret", "other"}
-	engine := routerEngine(cfg, q)
+	engine := routerEngine(cfg, q, nil)
 
 	for _, header := range []string{"Bearer s3cret", "bearer other", "BEARER s3cret"} {
 		for _, rt := range protectedRoutes(cfg) {
@@ -1089,7 +1089,7 @@ func TestAuthMiddlewareProtectedRoutesAcceptValid(t *testing.T) {
 func TestAuthMiddlewarePublicRoutes(t *testing.T) {
 	cfg := initTest()
 	cfg.API.Auth.Tokens = []string{"s3cret"}
-	engine := routerEngine(cfg, q)
+	engine := routerEngine(cfg, q, nil)
 
 	for _, rt := range publicRoutes(cfg) {
 		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
@@ -1109,7 +1109,7 @@ func TestAuthMiddlewareDisabled(t *testing.T) {
 			cfg := initTest()
 			cfg.Android.Enabled = false
 			cfg.API.Auth.Tokens = tokens
-			engine := routerEngine(cfg, q)
+			engine := routerEngine(cfg, q, nil)
 
 			for _, rt := range append(protectedRoutes(cfg), publicRoutes(cfg)...) {
 				w := doAuthRequest(t, engine, rt, "")
@@ -1124,7 +1124,7 @@ func TestAPIConfigHandlerRedactsAuthTokens(t *testing.T) {
 	cfg.API.Auth.Tokens = []string{"s3cret-token"}
 	cfg.Huawei.AppID = "secret-hms-appid"
 	cfg.Core.FeedbackURL = "https://secret.example.com/hook"
-	engine := routerEngine(cfg, q)
+	engine := routerEngine(cfg, q, nil)
 
 	rt := authRoute{http.MethodGet, cfg.API.ConfigURI, ""}
 	w := doAuthRequest(t, engine, rt, "Bearer s3cret-token")
@@ -1134,4 +1134,197 @@ func TestAPIConfigHandlerRedactsAuthTokens(t *testing.T) {
 	assert.NotContains(t, body, "secret-hms-appid")
 	assert.NotContains(t, body, "secret.example.com")
 	assert.Contains(t, body, "[REDACTED]")
+}
+
+// stubAuth maps bearer tokens to principals or errors so the HTTP layer's
+// status mapping can be tested without a real issuer.
+type stubAuth map[string]stubResult
+
+type stubResult struct {
+	p   *core.Principal
+	err error
+}
+
+func (s stubAuth) Enabled() bool { return true }
+
+func (s stubAuth) Authenticate(_ context.Context, token string) (*core.Principal, error) {
+	if r, ok := s[token]; ok {
+		return r.p, r.err
+	}
+	return nil, core.ErrInvalidToken
+}
+
+func oauthStub() stubAuth {
+	return stubAuth{
+		"push-token": {p: &core.Principal{Subject: "svc", Scopes: []string{"push:send"}}},
+		"read-token": {p: &core.Principal{Subject: "svc", Scopes: []string{"stats:read"}}},
+		"both-token": {
+			p: &core.Principal{Subject: "svc", Scopes: []string{"push:send", "stats:read"}},
+		},
+		"no-scope-token": {p: &core.Principal{Subject: "svc"}},
+		"static-token":   {p: &core.Principal{Subject: core.StaticSubject, AllScopes: true}},
+		"refresh-token":  {err: core.ErrInvalidToken},
+		"slow-token":     {err: core.ErrAuthUnavailable},
+	}
+}
+
+func oauthScopedConfig() *config.ConfYaml {
+	cfg := initTest()
+	cfg.Android.Enabled = false
+	cfg.API.Auth.OAuth.Scopes.Push = "push:send"
+	cfg.API.Auth.OAuth.Scopes.Read = "stats:read"
+	return cfg
+}
+
+func isPushRoute(cfg *config.ConfYaml, rt authRoute) bool {
+	return rt.method == http.MethodPost && rt.path == cfg.API.PushURI
+}
+
+func TestOAuthScopesPerRoute(t *testing.T) {
+	cfg := oauthScopedConfig()
+	engine := routerEngine(cfg, q, oauthStub())
+
+	for _, rt := range protectedRoutes(cfg) {
+		push := isPushRoute(cfg, rt)
+		cases := map[string]bool{ // token -> want 200
+			"push-token":   push,
+			"read-token":   !push,
+			"both-token":   true,
+			"static-token": true,
+		}
+		for tok, wantOK := range cases {
+			t.Run(rt.method+" "+rt.path+" "+tok, func(t *testing.T) {
+				w := doAuthRequest(t, engine, rt, "Bearer "+tok)
+				if wantOK {
+					assert.Equal(t, http.StatusOK, w.Code)
+					return
+				}
+				wantScope := "stats:read"
+				if push {
+					wantScope = "push:send"
+				}
+				assert.Equal(t, http.StatusForbidden, w.Code)
+				challenge := w.Header().Get("WWW-Authenticate")
+				assert.Contains(t, challenge, `error="insufficient_scope"`)
+				assert.Contains(t, challenge, `scope="`+wantScope+`"`)
+				code, err := jsonparser.GetInt(w.Body.Bytes(), "code")
+				require.NoError(t, err)
+				assert.Equal(t, int64(http.StatusForbidden), code)
+				assert.NotContains(t, w.Body.String(), tok)
+			})
+		}
+	}
+}
+
+func TestOAuthPushRejectedWithoutPushScope(t *testing.T) {
+	cfg := oauthScopedConfig()
+	// Platform enabled: if the scope check failed open, the push would be
+	// enqueued.
+	cfg.Android.Enabled = true
+	engine := routerEngine(cfg, q, oauthStub())
+
+	submitted := q.SubmittedTasks()
+	for _, rt := range protectedRoutes(cfg) {
+		if !isPushRoute(cfg, rt) {
+			continue
+		}
+		for _, tok := range []string{"read-token", "no-scope-token"} {
+			w := doAuthRequest(t, engine, rt, "Bearer "+tok)
+			assert.Equal(t, http.StatusForbidden, w.Code, tok)
+			assert.Equal(
+				t,
+				`Bearer realm="gorush", error="insufficient_scope", scope="push:send"`,
+				w.Header().Get("WWW-Authenticate"),
+			)
+		}
+	}
+	assert.Equal(t, submitted, q.SubmittedTasks(), "rejected requests must not enqueue")
+}
+
+func TestOAuthEmptyScopeDisablesCheck(t *testing.T) {
+	cfg := initTest()
+	cfg.Android.Enabled = false
+	engine := routerEngine(cfg, q, oauthStub())
+
+	for _, rt := range protectedRoutes(cfg) {
+		w := doAuthRequest(t, engine, rt, "Bearer no-scope-token")
+		assert.Equal(t, http.StatusOK, w.Code, rt.method+" "+rt.path)
+	}
+}
+
+func TestOAuthInvalidAndUnavailable(t *testing.T) {
+	cfg := oauthScopedConfig()
+	cfg.Android.Enabled = true
+	engine := routerEngine(cfg, q, oauthStub())
+
+	submitted := q.SubmittedTasks()
+	for _, rt := range protectedRoutes(cfg) {
+		t.Run(rt.method+" "+rt.path+" invalid", func(t *testing.T) {
+			w := doAuthRequest(t, engine, rt, "Bearer refresh-token")
+			assert.Equal(t, http.StatusUnauthorized, w.Code)
+			assert.Equal(
+				t,
+				`Bearer realm="gorush", error="invalid_token"`,
+				w.Header().Get("WWW-Authenticate"),
+			)
+			assert.NotContains(t, w.Body.String(), "refresh-token")
+		})
+		t.Run(rt.method+" "+rt.path+" missing", func(t *testing.T) {
+			w := doAuthRequest(t, engine, rt, "")
+			assert.Equal(t, http.StatusUnauthorized, w.Code)
+			// RFC 6750 section 3: no error attribute without credentials.
+			assert.Equal(t, `Bearer realm="gorush"`, w.Header().Get("WWW-Authenticate"))
+		})
+		t.Run(rt.method+" "+rt.path+" unavailable", func(t *testing.T) {
+			w := doAuthRequest(t, engine, rt, "Bearer slow-token")
+			assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+			code, err := jsonparser.GetInt(w.Body.Bytes(), "code")
+			require.NoError(t, err)
+			assert.Equal(t, int64(http.StatusServiceUnavailable), code)
+			assert.NotContains(t, w.Body.String(), "slow-token")
+		})
+	}
+	assert.Equal(t, submitted, q.SubmittedTasks(), "rejected requests must not enqueue")
+}
+
+func TestOAuthPublicRoutesStayOpen(t *testing.T) {
+	cfg := oauthScopedConfig()
+	engine := routerEngine(cfg, q, oauthStub())
+
+	for _, rt := range publicRoutes(cfg) {
+		for _, header := range []string{"", "Bearer refresh-token", "Bearer slow-token"} {
+			w := doAuthRequest(t, engine, rt, header)
+			assert.Equal(t, http.StatusOK, w.Code, rt.method+" "+rt.path+" "+header)
+		}
+	}
+}
+
+func TestAuthMiddlewareStoresPrincipal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	var fromGin, fromReq *core.Principal
+	r.GET("/p", AuthMiddleware(oauthStub()), func(c *gin.Context) {
+		v, _ := c.Get(principalContextKey)
+		fromGin, _ = v.(*core.Principal)
+		fromReq, _ = core.PrincipalFromContext(c.Request.Context())
+		c.Status(http.StatusOK)
+	})
+
+	w := doAuthRequest(t, r, authRoute{http.MethodGet, "/p", ""}, "Bearer push-token")
+	assert.Equal(t, http.StatusOK, w.Code)
+	require.NotNil(t, fromGin)
+	assert.Same(t, fromGin, fromReq)
+	assert.Equal(t, []string{"push:send"}, fromGin.Scopes)
+}
+
+func TestStaticTokensPassScopeChecks(t *testing.T) {
+	cfg := oauthScopedConfig()
+	cfg.API.Auth.Tokens = []string{"s3cret"}
+	// nil authenticator: static tokens from cfg, which carry all scopes.
+	engine := routerEngine(cfg, q, nil)
+
+	for _, rt := range protectedRoutes(cfg) {
+		w := doAuthRequest(t, engine, rt, "Bearer s3cret")
+		assert.Equal(t, http.StatusOK, w.Code, rt.method+" "+rt.path)
+	}
 }

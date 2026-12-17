@@ -166,10 +166,12 @@ func safeIntToInt32(n int) (int32, error) {
 const healthCheckMethod = "/proto.Health/Check"
 
 // authUnaryInterceptor requires "authorization: Bearer <token>" metadata
-// matching one of the configured tokens. When no non-empty token is configured
-// it passes every call through. The health check is always allowed.
-func authUnaryInterceptor(tokens []string) grpc.UnaryServerInterceptor {
-	auth := core.NewTokenAuth(tokens)
+// accepted by auth, and pushScope (when non-empty) on the principal. The
+// principal is stored in the handler context (core.PrincipalFromContext).
+// When auth is nil or disabled it passes every call through. The health check
+// is always allowed.
+func authUnaryInterceptor(auth core.Authenticator, pushScope string) grpc.UnaryServerInterceptor {
+	enabled := auth != nil && auth.Enabled()
 
 	return func(
 		ctx context.Context,
@@ -177,7 +179,7 @@ func authUnaryInterceptor(tokens []string) grpc.UnaryServerInterceptor {
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (any, error) {
-		if !auth.Enabled() || info.FullMethod == healthCheckMethod {
+		if !enabled || info.FullMethod == healthCheckMethod {
 			return handler(ctx, req)
 		}
 
@@ -186,19 +188,45 @@ func authUnaryInterceptor(tokens []string) grpc.UnaryServerInterceptor {
 			return nil, status.Error(codes.Unauthenticated, "missing or invalid bearer token")
 		}
 		values := md.Get("authorization")
-		if len(values) != 1 || !auth.ValidAuthorization(values[0]) {
+		if len(values) != 1 {
+			return nil, status.Error(codes.Unauthenticated, "missing or invalid bearer token")
+		}
+		token, ok := core.ParseBearerToken(values[0])
+		if !ok {
 			return nil, status.Error(codes.Unauthenticated, "missing or invalid bearer token")
 		}
 
-		return handler(ctx, req)
+		principal, err := auth.Authenticate(ctx, token)
+		if err != nil {
+			if errors.Is(err, core.ErrAuthUnavailable) {
+				logx.LogError.Errorf("bearer token verification unavailable: %v", err)
+				return nil, status.Error(
+					codes.Unavailable, "token verification failed, retry later",
+				)
+			}
+			logx.LogAccess.Debugf("bearer token rejected: %v", err)
+			return nil, status.Error(codes.Unauthenticated, "missing or invalid bearer token")
+		}
+		if !principal.HasScope(pushScope) {
+			return nil, status.Error(
+				codes.PermissionDenied, "token lacks required scope "+pushScope,
+			)
+		}
+
+		return handler(core.WithPrincipal(ctx, principal), req)
 	}
 }
 
-// RunGRPCServer run gorush grpc server
-func RunGRPCServer(ctx context.Context, cfg *config.ConfYaml) error {
+// RunGRPCServer run gorush grpc server. auth guards Send; nil falls back to
+// the static tokens in cfg.API.Auth.Tokens.
+func RunGRPCServer(ctx context.Context, cfg *config.ConfYaml, auth core.Authenticator) error {
 	if !cfg.GRPC.Enabled {
 		logx.LogAccess.Info("gRPC server is disabled.")
 		return nil
+	}
+
+	if auth == nil {
+		auth = core.NewTokenAuth(cfg.API.Auth.Tokens)
 	}
 
 	recoveryOpt := grpc_recovery.WithRecoveryHandlerContext(
@@ -211,10 +239,10 @@ func RunGRPCServer(ctx context.Context, cfg *config.ConfYaml) error {
 	unaryInterceptors := []grpc.UnaryServerInterceptor{
 		grpc_prometheus.UnaryServerInterceptor,
 		grpc_recovery.UnaryServerInterceptor(recoveryOpt),
-		authUnaryInterceptor(cfg.API.Auth.Tokens),
+		authUnaryInterceptor(auth, cfg.API.Auth.OAuth.Scopes.Push),
 	}
 
-	if !core.NewTokenAuth(cfg.API.Auth.Tokens).Enabled() {
+	if !auth.Enabled() {
 		logx.LogAccess.Warn(
 			"gRPC API authentication is disabled: anyone who can reach this server " +
 				"can send push notifications. Set api.auth.tokens (GORUSH_API_AUTH_TOKENS) " +

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/appleboy/gorush/app"
+	"github.com/appleboy/gorush/auth"
 	"github.com/appleboy/gorush/config"
 	"github.com/appleboy/gorush/logx"
 	"github.com/appleboy/gorush/notify"
@@ -87,6 +88,13 @@ func main() {
 		logx.LogError.Fatal(err)
 	}
 
+	// Build the authenticator once and share it between HTTP and gRPC. With
+	// OAuth enabled this runs OIDC discovery and fails closed on error.
+	authenticator, err := auth.New(g.ShutdownContext(), cfg)
+	if err != nil {
+		logx.LogError.Fatal(err)
+	}
+
 	if err = createPIDFile(cfg); err != nil {
 		logx.LogError.Fatal(err)
 	}
@@ -133,11 +141,11 @@ func main() {
 	}
 
 	g.AddRunningJob(func(ctx context.Context) error {
-		return router.RunHTTPServer(ctx, cfg, q)
+		return router.RunHTTPServer(ctx, cfg, q, authenticator)
 	})
 
 	g.AddRunningJob(func(ctx context.Context) error {
-		return rpc.RunGRPCServer(ctx, cfg)
+		return rpc.RunGRPCServer(ctx, cfg, authenticator)
 	})
 
 	<-g.Done()

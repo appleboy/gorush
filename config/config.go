@@ -2,14 +2,17 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
@@ -76,7 +79,29 @@ type SectionAPI struct {
 // When Tokens contains at least one non-empty value, protected HTTP endpoints
 // and the gRPC Send call require "Authorization: Bearer <token>".
 type SectionAPIAuth struct {
-	Tokens []string `yaml:"tokens"`
+	Tokens []string            `yaml:"tokens"`
+	OAuth  SectionAPIAuthOAuth `yaml:"oauth"`
+}
+
+// SectionAPIAuthOAuth configures OAuth 2.0 resource-server mode: JWT access
+// tokens are verified offline against the issuer's JWKS. Static tokens keep
+// working alongside it.
+type SectionAPIAuthOAuth struct {
+	Enabled          bool                      `yaml:"enabled"`
+	Issuer           string                    `yaml:"issuer"`
+	Audience         string                    `yaml:"audience"`
+	SkipAudience     bool                      `yaml:"skip_audience"`
+	RequiredClaims   map[string]string         `yaml:"required_claims"`
+	AllowedClientIDs []string                  `yaml:"allowed_client_ids"`
+	VerifyTimeout    time.Duration             `yaml:"verify_timeout"`
+	Scopes           SectionAPIAuthOAuthScopes `yaml:"scopes"`
+}
+
+// SectionAPIAuthOAuthScopes names the OAuth scope each route group requires.
+// An empty value disables the scope check for that group.
+type SectionAPIAuthOAuthScopes struct {
+	Push string `yaml:"push"`
+	Read string `yaml:"read"`
 }
 
 // SectionAndroid is sub section of config.
@@ -242,6 +267,15 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("api.metric_uri", "/metrics")
 	v.SetDefault("api.health_uri", "/healthz")
 	v.SetDefault("api.auth.tokens", []string{})
+	v.SetDefault("api.auth.oauth.enabled", false)
+	v.SetDefault("api.auth.oauth.issuer", "")
+	v.SetDefault("api.auth.oauth.audience", "")
+	v.SetDefault("api.auth.oauth.skip_audience", false)
+	v.SetDefault("api.auth.oauth.required_claims", map[string]string{})
+	v.SetDefault("api.auth.oauth.allowed_client_ids", []string{})
+	v.SetDefault("api.auth.oauth.verify_timeout", 5*time.Second)
+	v.SetDefault("api.auth.oauth.scopes.push", "")
+	v.SetDefault("api.auth.oauth.scopes.read", "")
 
 	// Android
 	v.SetDefault("android.enabled", true)
@@ -358,7 +392,15 @@ func LoadConf(confPath ...string) (*ConfYaml, error) {
 func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	conf := &ConfYaml{}
 
-	err := v.Unmarshal(conf, func(dc *mapstructure.DecoderConfig) {
+	// An env var for a map-typed key reaches viper as a plain string, which
+	// Unmarshal cannot decode into map[string]string. Parse it first.
+	requiredClaims, err := parseRequiredClaims(v.Get("api.auth.oauth.required_claims"))
+	if err != nil {
+		return nil, err
+	}
+	v.Set("api.auth.oauth.required_claims", requiredClaims)
+
+	err = v.Unmarshal(conf, func(dc *mapstructure.DecoderConfig) {
 		dc.TagName = "yaml"
 	})
 	if err != nil {
@@ -369,6 +411,9 @@ func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	// which Unmarshal does not split automatically
 	conf.Core.FeedbackHeader = v.GetStringSlice("core.feedback_header")
 	conf.API.Auth.Tokens = v.GetStringSlice("api.auth.tokens")
+	conf.API.Auth.OAuth.AllowedClientIDs = v.GetStringSlice("api.auth.oauth.allowed_client_ids")
+	conf.API.Auth.OAuth.VerifyTimeout = v.GetDuration("api.auth.oauth.verify_timeout")
+	conf.API.Auth.OAuth.RequiredClaims = requiredClaims
 
 	if conf.Core.WorkerNum == 0 {
 		conf.Core.WorkerNum = int64(runtime.NumCPU())
@@ -379,6 +424,69 @@ func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	}
 
 	return conf, nil
+}
+
+// parseRequiredClaims normalizes api.auth.oauth.required_claims. A YAML map
+// has its values converted to strings. A string (the env var form) is split
+// on whitespace into "key=value" items; a malformed item is an error. An
+// empty string or nil yields an empty map.
+func parseRequiredClaims(raw any) (map[string]string, error) {
+	out := map[string]string{}
+	switch val := raw.(type) {
+	case nil:
+		return out, nil
+	case string:
+		for item := range strings.FieldsSeq(val) {
+			key, value, found := strings.Cut(item, "=")
+			key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+			if !found || key == "" || value == "" {
+				return nil, fmt.Errorf(
+					"invalid api.auth.oauth.required_claims item %q: want key=value", item,
+				)
+			}
+			out[key] = value
+		}
+		return out, nil
+	case map[string]string:
+		maps.Copy(out, val)
+		return out, nil
+	case map[string]any:
+		for k, v := range val {
+			out[k] = fmt.Sprint(v)
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf(
+			"invalid api.auth.oauth.required_claims: want a map or key=value list, got %T", raw,
+		)
+	}
+}
+
+// ValidateOAuth checks api.auth.oauth for settings that would make gorush
+// start in a broken or unsafe state. It does no network I/O.
+func ValidateOAuth(o *SectionAPIAuthOAuth) error {
+	if !o.Enabled {
+		return nil
+	}
+	if strings.TrimSpace(o.Issuer) == "" {
+		return errors.New("api.auth.oauth.issuer is required when api.auth.oauth.enabled is true")
+	}
+	audience := strings.TrimSpace(o.Audience)
+	if audience == "" && !o.SkipAudience {
+		return errors.New(
+			"api.auth.oauth.audience is required when api.auth.oauth.enabled is true " +
+				"(set api.auth.oauth.skip_audience to opt out)",
+		)
+	}
+	if audience != "" && o.SkipAudience {
+		return errors.New(
+			"api.auth.oauth.audience and api.auth.oauth.skip_audience are mutually exclusive",
+		)
+	}
+	if o.VerifyTimeout <= 0 {
+		return fmt.Errorf("api.auth.oauth.verify_timeout must be positive, got %s", o.VerifyTimeout)
+	}
+	return nil
 }
 
 // ValidatePort validates that a port string is within valid range
@@ -463,6 +571,10 @@ func ValidateConfig(cfg *ConfYaml) error {
 		if err := ValidatePort(port); err != nil {
 			return fmt.Errorf("invalid Redis port: %w", err)
 		}
+	}
+
+	if err := ValidateOAuth(&cfg.API.Auth.OAuth); err != nil {
+		return fmt.Errorf("invalid OAuth config: %w", err)
 	}
 
 	return nil
