@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/appleboy/gorush/config"
@@ -159,24 +160,103 @@ func sysStatsHandler() gin.HandlerFunc {
 	}
 }
 
-// AuthMiddleware requires "Authorization: Bearer <token>" matching one of the
-// configured tokens. When no non-empty token is configured it is a no-op, which
-// keeps the API backward compatible.
-func AuthMiddleware(tokens []string) gin.HandlerFunc {
-	auth := core.NewTokenAuth(tokens)
-	if !auth.Enabled() {
+// principalContextKey is the gin context key holding the authenticated
+// *core.Principal. The principal is also stored in the request context (see
+// core.PrincipalFromContext).
+const principalContextKey = "gorush.principal"
+
+// AuthMiddleware requires "Authorization: Bearer <token>" accepted by auth and
+// stores the resulting principal in the gin and request contexts. When auth is
+// nil or disabled it is a no-op, which keeps the API backward compatible.
+//
+// Responses: 401 with WWW-Authenticate for a missing or invalid token, 503
+// when verification could not complete (the token may still be valid).
+func AuthMiddleware(auth core.Authenticator) gin.HandlerFunc {
+	if auth == nil || !auth.Enabled() {
 		return func(c *gin.Context) {
 			c.Next()
 		}
 	}
 
 	return func(c *gin.Context) {
-		if !auth.ValidAuthorization(c.GetHeader("Authorization")) {
-			c.Header("WWW-Authenticate", `Bearer realm="gorush"`)
+		header := c.GetHeader("Authorization")
+		token, ok := core.ParseBearerToken(header)
+		if !ok {
+			// RFC 6750 section 3: no error code when the request carries no
+			// Bearer credentials (no header, or another scheme such as
+			// Basic); invalid_request when a Bearer header is malformed.
+			// The status stays 401 for compatibility with existing callers.
+			challenge := `Bearer realm="gorush"`
+			if isBearerScheme(header) {
+				challenge += `, error="invalid_request"`
+			}
+			c.Header("WWW-Authenticate", challenge)
 			abortWithError(
 				c,
 				http.StatusUnauthorized,
 				"Unauthorized: missing or invalid bearer token.",
+			)
+			return
+		}
+
+		principal, err := auth.Authenticate(c.Request.Context(), token)
+		if err != nil {
+			if errors.Is(err, core.ErrAuthUnavailable) {
+				logx.LogError.Errorf("bearer token verification unavailable: %v", err)
+				abortWithError(
+					c,
+					http.StatusServiceUnavailable,
+					"Service Unavailable: token verification failed, retry later.",
+				)
+				return
+			}
+			logx.LogAccess.Debugf("bearer token rejected: %v", err)
+			c.Header("WWW-Authenticate", `Bearer realm="gorush", error="invalid_token"`)
+			abortWithError(
+				c,
+				http.StatusUnauthorized,
+				"Unauthorized: missing or invalid bearer token.",
+			)
+			return
+		}
+
+		c.Set(principalContextKey, principal)
+		c.Request = c.Request.WithContext(core.WithPrincipal(c.Request.Context(), principal))
+		c.Next()
+	}
+}
+
+// isBearerScheme reports whether an Authorization header uses the Bearer
+// scheme (case-insensitive), whether or not the rest of it is well formed.
+func isBearerScheme(header string) bool {
+	scheme, _, _ := strings.Cut(header, " ")
+	return strings.EqualFold(scheme, "Bearer")
+}
+
+// RequireScope rejects requests whose principal lacks scope with 403 and an
+// RFC 6750 insufficient_scope challenge. An empty scope disables the check,
+// and so does a missing principal (authentication disabled).
+func RequireScope(scope string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if scope == "" {
+			c.Next()
+			return
+		}
+		v, exists := c.Get(principalContextKey)
+		if !exists {
+			c.Next()
+			return
+		}
+		principal, _ := v.(*core.Principal)
+		if !principal.HasScope(scope) {
+			c.Header(
+				"WWW-Authenticate",
+				fmt.Sprintf(`Bearer realm="gorush", error="insufficient_scope", scope=%q`, scope),
+			)
+			abortWithError(
+				c,
+				http.StatusForbidden,
+				"Forbidden: token lacks required scope "+scope+".",
 			)
 			return
 		}
@@ -193,7 +273,7 @@ func StatMiddleware() gin.HandlerFunc {
 	}
 }
 
-func autoTLSServer(cfg *config.ConfYaml, q *queue.Queue) *http.Server {
+func autoTLSServer(cfg *config.ConfYaml, q *queue.Queue, auth core.Authenticator) *http.Server {
 	m := autocert.Manager{
 		Prompt:     autocert.AcceptTOS,
 		HostPolicy: autocert.HostWhitelist(cfg.Core.AutoTLS.Host),
@@ -204,11 +284,25 @@ func autoTLSServer(cfg *config.ConfYaml, q *queue.Queue) *http.Server {
 	return &http.Server{
 		Addr:      ":https",
 		TLSConfig: &tls.Config{GetCertificate: m.GetCertificate},
-		Handler:   routerEngine(cfg, q),
+		Handler:   routerEngine(cfg, q, auth),
 	}
 }
 
-func routerEngine(cfg *config.ConfYaml, q *queue.Queue) *gin.Engine {
+// staticAuthIfNil returns auth, or the static-token authenticator built from
+// cfg when auth is nil. OAuth needs startup network I/O, so callers that want
+// it must build it with auth.New and pass it in.
+func staticAuthIfNil(cfg *config.ConfYaml, auth core.Authenticator) core.Authenticator {
+	if auth == nil {
+		return core.NewTokenAuth(cfg.API.Auth.Tokens)
+	}
+	return auth
+}
+
+// routerEngine builds the gin engine. A nil auth falls back to the static
+// tokens in cfg.API.Auth.Tokens.
+func routerEngine(cfg *config.ConfYaml, q *queue.Queue, auth core.Authenticator) *gin.Engine {
+	auth = staticAuthIfNil(cfg, auth)
+
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 	if cfg.Core.Mode == "debug" {
 		zerolog.SetGlobalLevel(zerolog.DebugLevel)
@@ -255,14 +349,19 @@ func routerEngine(cfg *config.ConfYaml, q *queue.Queue) *gin.Engine {
 	r.GET("/version", versionHandler)
 	r.GET("/", rootHandler)
 
-	// Protected routes: require a bearer token when api.auth.tokens is set.
-	protected := r.Group("", AuthMiddleware(cfg.API.Auth.Tokens))
-	protected.GET(cfg.API.StatGoURI, api.GinHandler)
-	protected.GET(cfg.API.StatAppURI, appStatusHandler(q))
-	protected.GET(cfg.API.ConfigURI, configHandler(cfg))
-	protected.GET(cfg.API.SysStatURI, sysStatsHandler())
-	protected.POST(cfg.API.PushURI, pushHandler(cfg, q))
-	protected.GET(cfg.API.MetricURI, metricsHandler)
+	// Protected routes: require a bearer token when static tokens or OAuth
+	// are configured. OAuth tokens must also carry the group's scope.
+	protected := r.Group("", AuthMiddleware(auth))
+
+	read := protected.Group("", RequireScope(cfg.API.Auth.OAuth.Scopes.Read))
+	read.GET(cfg.API.StatGoURI, api.GinHandler)
+	read.GET(cfg.API.StatAppURI, appStatusHandler(q))
+	read.GET(cfg.API.ConfigURI, configHandler(cfg))
+	read.GET(cfg.API.SysStatURI, sysStatsHandler())
+	read.GET(cfg.API.MetricURI, metricsHandler)
+
+	push := protected.Group("", RequireScope(cfg.API.Auth.OAuth.Scopes.Push))
+	push.POST(cfg.API.PushURI, pushHandler(cfg, q))
 
 	return r
 }

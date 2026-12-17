@@ -48,6 +48,20 @@ api:
     # "Authorization: Bearer <token>", and gRPC Send requires the same value in
     # the "authorization" metadata. Env: GORUSH_API_AUTH_TOKENS="token1 token2"
     tokens: []
+    # Optional OAuth 2.0 resource-server mode: accept JWT access tokens from an
+    # OIDC issuer, verified offline against its JWKS. Works alongside tokens
+    # (static tokens are checked first). See docs/oauth.md.
+    oauth:
+      enabled: false
+      issuer: ""               # must equal the token "iss"; discovery at <issuer>/.well-known/openid-configuration
+      audience: ""             # required "aud" (often the RFC 8707 resource value the caller requests)
+      skip_audience: false     # opt out of the "aud" check; mutually exclusive with audience
+      required_claims: {}      # exact-match claims that only access tokens carry, e.g. {type: access}. Env: "type=access tier=prod"
+      allowed_client_ids: []   # optional client_id allowlist. Env: "svc-a svc-b"
+      verify_timeout: 5s       # per-request verification timeout (JWKS refresh)
+      scopes:
+        push: ""               # scope for POST /api/push and gRPC Send; empty = no scope check
+        read: ""               # scope for stat/config/sys_stat/metrics; empty = no scope check
 
 android:
   enabled: true

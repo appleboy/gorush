@@ -44,6 +44,7 @@ curl -X POST http://localhost:8088/api/push \
   - [Basic Configuration](#basic-configuration)
   - [Advanced Configuration](#advanced-configuration)
   - [API Authentication](#api-authentication)
+    - [OAuth 2.0 (JWT access tokens)](#oauth-20-jwt-access-tokens)
 - [Installation](#installation) - Binary, package managers, Docker, source
   - [Recommended: Install Script](#recommended-install-script)
   - [Manual Download](#manual-download)
@@ -333,6 +334,44 @@ scrape_configs:
       type: Bearer
       credentials: "replace-with-a-long-random-token"
 ```
+
+#### OAuth 2.0 (JWT access tokens)
+
+If you already run an OAuth 2.0 / OIDC identity provider (for example
+Keycloak, Auth0 or [Signet](https://github.com/go-signet/signet)), gorush can
+accept its JWT access tokens instead of, or alongside, the static tokens.
+gorush verifies each token offline against the issuer's JWKS (signature, `iss`,
+`aud`, `exp`/`nbf`), then checks the scope the route needs. Static tokens are
+checked first, so you can move callers over one at a time.
+
+```yaml
+api:
+  auth:
+    tokens: ["legacy-static"] # optional, keeps working during migration
+    oauth:
+      enabled: true
+      issuer: "https://idp.example.com" # must equal the token "iss"
+      audience: "https://gorush.example.com" # required "aud"
+      required_claims: { type: access } # a claim only access tokens carry
+      scopes: { push: "push:send", read: "stats:read" }
+```
+
+`scopes.push` guards `POST /api/push` and gRPC `Send`. `scopes.read` guards
+`/api/stat/go`, `/api/stat/app`, `/api/config`, `/sys/stats` and `/metrics`.
+An empty scope means any valid token is enough, and static tokens pass every
+scope check. When OAuth is enabled, gorush runs OIDC discovery at startup and
+exits if the issuer can't be reached.
+
+| Result                   | HTTP                                                                | gRPC               |
+| ------------------------ | ------------------------------------------------------------------- | ------------------ |
+| Missing or invalid token | `401`, `WWW-Authenticate: Bearer realm="gorush", error="invalid_token"`                                 | `Unauthenticated`  |
+| Valid token, no scope    | `403`, `WWW-Authenticate: Bearer realm="gorush", error="insufficient_scope", scope="push:send"` | `PermissionDenied` |
+| Issuer keys unavailable  | `503`, retry later                                                  | `Unavailable`      |
+
+See [docs/oauth.md](docs/oauth.md) for the full guide: every option and
+environment variable, an end-to-end quick start (using Signet as the example
+IdP), Keycloak and Auth0 examples,
+migration steps, and troubleshooting.
 
 ## Installation
 

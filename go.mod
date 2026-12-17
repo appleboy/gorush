@@ -17,6 +17,8 @@ require (
 	github.com/dgraph-io/badger/v4 v4.9.6
 	github.com/gin-contrib/logger v1.2.12
 	github.com/gin-gonic/gin v1.12.0
+	github.com/go-jose/go-jose/v4 v4.1.9
+	github.com/go-signet/sdk-go v1.2.0
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/golang-queue/nats v0.3.0
 	github.com/golang-queue/nsq v0.4.0
@@ -69,6 +71,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
 	github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 // indirect
+	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/dgraph-io/ristretto/v2 v2.4.2 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261212014253-3d579a1d6913 // indirect
@@ -78,7 +81,6 @@ require (
 	github.com/fukata/golang-stats-api-handler v1.0.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gin-contrib/sse v1.2.1 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect
