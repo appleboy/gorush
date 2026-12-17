@@ -40,6 +40,7 @@ curl -X POST http://localhost:8088/api/push \
 - [Quick Start](#quick-start) - Get up and running in 3 steps
 - [Support Platform](#support-platform) - iOS, Android, Huawei
 - [Features](#features) - What gorush can do
+- [Architecture](#architecture) - How requests flow through gorush
 - [Configuration](#configuration) - YAML config and options
   - [Basic Configuration](#basic-configuration)
   - [Advanced Configuration](#advanced-configuration)
@@ -127,6 +128,12 @@ curl -X POST \
 - Support different Queue as backend like [NSQ](https://nsq.io/), [NATS](https://nats.io/) or [Redis streams](https://redis.io/docs/manual/data-types/streams/), default engine is local [Channel](https://tour.golang.org/concurrency/2).
 
 **Performance**: Average memory usage ~28MB. Supports high-throughput notification delivery with configurable workers and queue systems.
+
+## Architecture
+
+![gorush architecture](docs/gorush-architecture.png)
+
+REST requests are enqueued (local channel, NSQ, NATS, or Redis) and consumed by the notify worker; gRPC requests are dispatched directly to the worker in a goroutine. The worker delivers to APNs, FCM, and HMS and records success/failure counts in the configured status storage.
 
 ## Configuration
 

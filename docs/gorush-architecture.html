@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gorush · Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', 'Noto Sans TC', 'PingFang TC', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif TC', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1320px; width: 100%; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · gorush</p>
+    <h1>Gorush 推播服務架構</h1>
+
+    <div class="diagram-container">
+    <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="gorush-architecture-title gorush-architecture-desc">
+      <title id="gorush-architecture-title">Gorush 推播服務架構</title>
+      <desc id="gorush-architecture-desc">Clients send push requests to gorush over REST or gRPC; REST requests are queued and consumed by the notify worker, gRPC requests go straight to it, and the worker delivers to APNs, FCM, and HMS while recording counts in status storage.</desc>
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+      <!-- Zone: ingress (optional bearer / JWT auth) -->
+      <rect x="288" y="168" width="208" height="320" rx="8"
+            fill="rgba(191,69,32,0.03)" stroke="rgba(191,69,32,0.50)" stroke-width="0.8" stroke-dasharray="4,4"/>
+      <rect x="312" y="172" width="160" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="392" y="181" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.14em">INGRESS · BEARER / JWT AUTH</text>
+
+      <!-- Arrows (behind boxes) -->
+      <!-- Client -> HTTP API / gRPC (fanned ports on Client right edge) -->
+      <path d="M 184,312 H 236 Q 244,312 244,304 V 244 Q 244,236 252,236 H 304"
+            fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+      <path d="M 184,344 H 236 Q 244,344 244,352 V 420 Q 244,428 252,428 H 304"
+            fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+      <!-- HTTP API -> Queue -->
+      <line x1="480" y1="236" x2="552" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <!-- Queue -> Notify (primary path) -->
+      <line x1="728" y1="236" x2="800" y2="236" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+      <!-- gRPC -> Notify (direct goroutine, bypasses queue) -->
+      <path d="M 480,428 H 848 Q 856,428 856,420 V 272"
+            fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+      <!-- Notify -> Status storage -->
+      <line x1="920" y1="272" x2="920" y2="520" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+      <!-- Notify -> providers (fanned ports on Notify right edge) -->
+      <path d="M 976,218 H 1004 Q 1012,218 1012,210 V 140 Q 1012,132 1020,132 H 1048"
+            fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+      <line x1="976" y1="236" x2="1048" y2="236" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+      <path d="M 976,254 H 1004 Q 1012,254 1012,262 V 332 Q 1012,340 1020,340 H 1048"
+            fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+      <!-- Arrow labels -->
+      <rect x="252" y="218" width="32" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="268" y="227" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REST</text>
+
+      <rect x="252" y="410" width="32" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="268" y="419" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GRPC</text>
+
+      <rect x="492" y="218" width="48" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="516" y="227" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ENQUEUE</text>
+
+      <rect x="740" y="218" width="48" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="764" y="227" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CONSUME</text>
+
+      <rect x="608" y="410" width="64" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="640" y="419" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GOROUTINE</text>
+
+      <rect x="928" y="390" width="44" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="950" y="399" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">COUNTS</text>
+
+      <!-- Node: Client (input) -->
+      <rect x="40" y="280" width="144" height="96" rx="6" fill="#f5f5f5"/>
+      <rect x="40" y="280" width="144" height="96" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+      <rect x="48" y="288" width="40" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+      <text x="68" y="297" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+      <text x="112" y="328" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">App Server</text>
+      <text x="112" y="344" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">curl · SDK</text>
+      <text x="112" y="358" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">gorush CLI</text>
+
+      <!-- Node: HTTP API (backend) -->
+      <rect x="304" y="200" width="176" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="304" y="200" width="176" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="312" y="208" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="326" y="217" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+      <text x="392" y="240" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">HTTP API · Gin</text>
+      <text x="392" y="256" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/api/push · /metrics</text>
+
+      <!-- Node: gRPC server (backend) -->
+      <rect x="304" y="392" width="176" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="304" y="392" width="176" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="312" y="400" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="326" y="409" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RPC</text>
+      <text x="392" y="432" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">gRPC Server</text>
+      <text x="392" y="448" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Send · Health</text>
+
+      <!-- Node: Queue (focal) -->
+      <rect x="552" y="200" width="176" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="552" y="200" width="176" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <rect x="560" y="208" width="36" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+      <text x="578" y="217" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">QUEUE</text>
+      <text x="640" y="240" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Queue</text>
+      <text x="640" y="256" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">local · NSQ · NATS · Redis</text>
+
+      <!-- Node: Notify worker (backend) -->
+      <rect x="800" y="200" width="176" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="800" y="200" width="176" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="808" y="208" width="40" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="828" y="217" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WORKER</text>
+      <text x="888" y="240" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Notify Worker</text>
+      <text x="888" y="256" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">SendNotification · retry</text>
+
+      <!-- Node: APNs (external) -->
+      <rect x="1048" y="100" width="176" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="1048" y="100" width="176" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <rect x="1056" y="108" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+      <text x="1070" y="117" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">iOS</text>
+      <text x="1136" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Apple APNs</text>
+      <text x="1136" y="152" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">HTTP/2 · cert / p8</text>
+
+      <!-- Node: FCM (external) -->
+      <rect x="1048" y="204" width="176" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="1048" y="204" width="176" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <rect x="1056" y="212" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+      <text x="1072" y="221" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ANDR</text>
+      <text x="1136" y="240" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Firebase FCM</text>
+      <text x="1136" y="256" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">HTTP v1 · token / FID</text>
+
+      <!-- Node: HMS (external) -->
+      <rect x="1048" y="308" width="176" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="1048" y="308" width="176" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <rect x="1056" y="316" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+      <text x="1070" y="325" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">HMS</text>
+      <text x="1136" y="344" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Huawei HMS</text>
+      <text x="1136" y="360" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Push Kit · app secret</text>
+
+      <!-- Node: Status storage (store) -->
+      <rect x="816" y="520" width="208" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="816" y="520" width="208" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <rect x="824" y="528" width="36" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+      <text x="842" y="537" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+      <text x="920" y="556" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Status Storage</text>
+      <text x="920" y="570" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">memory · redis · boltdb</text>
+      <text x="920" y="582" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">buntdb · leveldb · badger</text>
+
+      <!-- Legend strip -->
+      <line x1="40" y1="628" x2="1240" y2="628" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <text x="40" y="648" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+      <rect x="40" y="664" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <text x="60" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Focal / queue</text>
+
+      <rect x="164" y="664" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="184" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Gorush component</text>
+
+      <rect x="312" y="664" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <text x="332" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Store</text>
+
+      <rect x="400" y="664" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="420" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Push provider</text>
+
+      <rect x="524" y="664" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+      <text x="544" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Caller</text>
+
+      <rect x="612" y="664" width="14" height="10" rx="2" fill="rgba(191,69,32,0.03)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="3,2"/>
+      <text x="632" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Optional auth boundary</text>
+
+      <line x1="780" y1="669" x2="808" y2="669" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+      <text x="816" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">External API call</text>
+
+      <line x1="928" y1="669" x2="956" y2="669" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+      <text x="964" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Primary flow</text>
+
+      <line x1="1064" y1="669" x2="1092" y2="669" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+      <text x="1100" y="672" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Async, bypasses queue</text>
+    </svg>
+    </div>
+  </div>
+</body>
+</html>
