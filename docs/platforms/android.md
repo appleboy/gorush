@@ -1,0 +1,133 @@
+# Android Example
+
+Example `POST /api/push` request bodies for Android (FCM), including Firebase Installation ID (FID) targeting. See the [request parameters](../api.md#request-parameters) for every field.
+
+Back to [README](../../README.md).
+
+Send normal notification.
+
+```json
+{
+  "notifications": [
+    {
+      "tokens": ["token_a", "token_b"],
+      "platform": 2,
+      "message": "Hello World Android!",
+      "title": "You got message"
+    }
+  ]
+}
+```
+
+Label associated with the message's analytics data.
+
+```json
+{
+  "notifications": [
+    {
+      "tokens": ["token_a", "token_b"],
+      "platform": 2,
+      "message": "Hello World Android!",
+      "title": "You got message",
+      "fcm_options": {
+        "analytics_label": "example"
+      }
+    }
+  ]
+}
+```
+
+Add `notification` payload.
+
+```json
+{
+  "notifications": [
+    {
+      "tokens": ["token_a", "token_b"],
+      "platform": 2,
+      "message": "Hello World Android!",
+      "title": "You got message",
+      "notification": {
+        "icon": "myicon",
+        "color": "#112244"
+      }
+    }
+  ]
+}
+```
+
+Add other fields which user defined via `data` field.
+
+```json
+{
+  "notifications": [
+    {
+      "tokens": ["token_a", "token_b"],
+      "platform": 2,
+      "message": "Hello World Android!",
+      "title": "You got message",
+      "data": {
+        "Nick": "Mario",
+        "body": "great match!",
+        "Room": "PortugalVSDenmark"
+      }
+    }
+  ]
+}
+```
+
+Send messages to topic
+
+```json
+{
+  "notifications": [
+    {
+      "topic": "highScores",
+      "platform": 2,
+      "message": "This is a Firebase Cloud Messaging Topic Message"
+    }
+  ]
+}
+```
+
+## Android FID Example
+
+> **Deprecation notice (Android only):** Firebase has deprecated the `token` field of the FCM HTTP v1 message in favor of `fid` (Firebase Installation ID). Sending Android notifications through `tokens` still works today, but expect it to be removed once Google publishes a removal date. New Android integrations should use `fids`. The `tokens` field itself stays: it is still the only way to target iOS (APNS) and Huawei (HMS) devices.
+
+An FID is **not** an FCM registration token: get it on the device with `FirebaseInstallations.getInstance().getId()`. gorush never converts one into the other, so a registration token placed in `fids` (or an FID placed in `tokens`) will fail.
+
+Use `fids` to target devices by FID. Each FID is sent as its own FCM message, and failed FIDs are retried and logged like failed tokens (masked by `log.hide_token` too). `fids` works only with `"platform": 2` (Android); iOS and Huawei requests that include `fids` are rejected with `fids is only supported for Android (FCM)`, and empty FIDs are rejected with `the fid cannot be empty`. You can mix `tokens`, `fids` and `topic`/`condition` in one notification, with up to 500 `tokens` + `fids` combined (a `topic`/`condition` counts as one more message toward that limit).
+
+```json
+{
+  "notifications": [
+    {
+      "fids": ["fid_a", "fid_b"],
+      "platform": 2,
+      "message": "Hello World Android!",
+      "title": "You got message"
+    }
+  ]
+}
+```
+
+From the command line, use `--fid`:
+
+```bash
+gorush -android -m "Hello Android!" --fcm-key "path/to/fcm-key.json" --fid "firebase_installation_id"
+```
+
+From gRPC, set `fids` on `NotificationRequest` (`counts` in the reply includes them):
+
+```bash
+grpcurl -plaintext \
+  -d '{"platform":2,"fids":["firebase_installation_id"],"message":"Hello gRPC!"}' \
+  localhost:9000 proto.Gorush/Send
+```
+
+### Migrating Android devices from `tokens` to `fids`
+
+1. Update your Android app to report its FID (`FirebaseInstallations.getInstance().getId()`) to your backend, alongside or instead of the registration token.
+2. In your backend, send each Android device **either** by FID **or** by token, never both. Putting the same device in `tokens` and `fids` delivers the notification twice.
+3. Mixed requests are fine while devices migrate: put migrated devices in `fids` and the rest in `tokens` in the same notification.
+4. Once every Android device reports an FID, stop sending Android registration tokens. Keep using `tokens` for iOS and Huawei.
