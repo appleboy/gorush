@@ -19,6 +19,7 @@ jobs:
       - name: check golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
+          # keep in sync with golangci-lint in go.tools.mod
           version: v2.15
           args: --verbose
 
