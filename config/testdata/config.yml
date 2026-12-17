@@ -54,9 +54,9 @@ api:
     oauth:
       enabled: false
       issuer: ""               # must equal the token "iss"; discovery at <issuer>/.well-known/openid-configuration
-      audience: ""             # required "aud" (Signet: the RFC 8707 resource value)
+      audience: ""             # required "aud" (often the RFC 8707 resource value the caller requests)
       skip_audience: false     # opt out of the "aud" check; mutually exclusive with audience
-      required_claims: {}      # exact-match claims; Signet must use {type: access}. Env: "type=access tier=prod"
+      required_claims: {}      # exact-match claims that only access tokens carry, e.g. {type: access}. Env: "type=access tier=prod"
       allowed_client_ids: []   # optional client_id allowlist. Env: "svc-a svc-b"
       verify_timeout: 5s       # per-request verification timeout (JWKS refresh)
       scopes:

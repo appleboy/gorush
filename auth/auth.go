@@ -29,8 +29,9 @@ func New(ctx context.Context, cfg *config.ConfYaml) (core.Authenticator, error) 
 	if len(o.RequiredClaims) == 0 {
 		logx.LogAccess.Warn(
 			"api.auth.oauth.required_claims is empty: any token signed by the issuer " +
-				"with a matching iss/aud is accepted. Signet refresh tokens share the " +
-				"signing key, so set required_claims: {type: access} for Signet.",
+				"with a matching iss/aud is accepted, including refresh or ID tokens if " +
+				"the issuer signs them with the same key. Set required_claims to a claim " +
+				"only access tokens carry, for example {type: access} or {typ: Bearer}.",
 		)
 	}
 

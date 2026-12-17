@@ -338,7 +338,7 @@ scrape_configs:
 #### OAuth 2.0 (JWT access tokens)
 
 If you already run an OAuth 2.0 / OIDC identity provider (for example
-[Signet](https://github.com/go-signet/signet), Keycloak or Auth0), gorush can
+Keycloak, Auth0 or [Signet](https://github.com/go-signet/signet)), gorush can
 accept its JWT access tokens instead of, or alongside, the static tokens.
 gorush verifies each token offline against the issuer's JWKS (signature, `iss`,
 `aud`, `exp`/`nbf`), then checks the scope the route needs. Static tokens are
@@ -350,9 +350,9 @@ api:
     tokens: ["legacy-static"] # optional, keeps working during migration
     oauth:
       enabled: true
-      issuer: "https://signet.example.com" # must equal the token "iss"
+      issuer: "https://idp.example.com" # must equal the token "iss"
       audience: "https://gorush.example.com" # required "aud"
-      required_claims: { type: access } # required for Signet
+      required_claims: { type: access } # a claim only access tokens carry
       scopes: { push: "push:send", read: "stats:read" }
 ```
 
@@ -369,7 +369,8 @@ exits if the issuer can't be reached.
 | Issuer keys unavailable  | `503`, retry later                                                  | `Unavailable`      |
 
 See [docs/oauth.md](docs/oauth.md) for the full guide: every option and
-environment variable, a Signet quick start, Keycloak and Auth0 examples,
+environment variable, an end-to-end quick start (using Signet as the example
+IdP), Keycloak and Auth0 examples,
 migration steps, and troubleshooting.
 
 ## Installation

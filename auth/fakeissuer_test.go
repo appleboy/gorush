@@ -112,7 +112,7 @@ func (f *fakeIssuer) jwks(w http.ResponseWriter, r *http.Request) {
 	}}})
 }
 
-// claims returns Signet-shaped access-token claims; extra overrides any key
+// claims returns typical access-token claims; extra overrides any key
 // and a nil value deletes it.
 func (f *fakeIssuer) claims(extra map[string]any) map[string]any {
 	now := time.Now()

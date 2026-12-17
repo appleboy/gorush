@@ -113,7 +113,7 @@ func (a *OAuthAuthenticator) Authenticate(
 func (a *OAuthAuthenticator) checkPolicy(info *jwksauth.TokenInfo) error {
 	if len(a.requiredClaims) > 0 {
 		var payload map[string]any
-		// TokenInfo.Claims (the Signet struct) shadows IDToken.Claims (the
+		// TokenInfo.Claims (the parsed claims struct) shadows IDToken.Claims (the
 		// raw payload decoder), so call the embedded method explicitly.
 		if err := info.IDToken.Claims(&payload); err != nil {
 			return fmt.Errorf("decode claims: %w", err)

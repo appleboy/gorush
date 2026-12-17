@@ -94,7 +94,8 @@ func TestOAuthRequiredClaimsOptional(t *testing.T) {
 	a := newTestOAuth(t, o)
 
 	// Without required_claims a refresh-shaped token is accepted; this is
-	// why docs require {type: access} for Signet.
+	// why the docs ask for a claim only access tokens carry, such as
+	// {type: access}.
 	_, err := a.Authenticate(t.Context(), fi.sign(t, map[string]any{"type": "refresh"}))
 	require.NoError(t, err)
 }

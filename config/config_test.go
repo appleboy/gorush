@@ -877,7 +877,7 @@ func TestOAuthFromYAML(t *testing.T) {
 
 func TestOAuthFromEnv(t *testing.T) {
 	t.Setenv("GORUSH_API_AUTH_OAUTH_ENABLED", "true")
-	t.Setenv("GORUSH_API_AUTH_OAUTH_ISSUER", "https://signet.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ISSUER", "https://idp.example.com")
 	t.Setenv("GORUSH_API_AUTH_OAUTH_AUDIENCE", "https://gorush.example.com")
 	t.Setenv("GORUSH_API_AUTH_OAUTH_SKIP_AUDIENCE", "false")
 	t.Setenv("GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS", "billing-svc notify-svc")
@@ -890,7 +890,7 @@ func TestOAuthFromEnv(t *testing.T) {
 	require.NoError(t, err)
 	o := conf.API.Auth.OAuth
 	assert.True(t, o.Enabled)
-	assert.Equal(t, "https://signet.example.com", o.Issuer)
+	assert.Equal(t, "https://idp.example.com", o.Issuer)
 	assert.Equal(t, "https://gorush.example.com", o.Audience)
 	assert.False(t, o.SkipAudience)
 	assert.Equal(t, []string{"billing-svc", "notify-svc"}, o.AllowedClientIDs)

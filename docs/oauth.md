@@ -2,13 +2,14 @@
 
 gorush can accept OAuth 2.0 JWT access tokens from your identity provider (IdP)
 on its HTTP API and gRPC `Send` call. This guide covers how it works, every
-option, an end-to-end quick start with [Signet](https://github.com/go-signet/signet),
-examples for other IdPs, migration from static tokens, and troubleshooting.
+option, an end-to-end quick start (using
+[Signet](https://github.com/go-signet/signet) as the example IdP), examples for
+other IdPs, migration from static tokens, and troubleshooting.
 
 - [1. Overview](#1-overview)
 - [2. Concepts](#2-concepts)
 - [3. Configuration reference](#3-configuration-reference)
-- [4. Quick start with Signet](#4-quick-start-with-signet)
+- [4. Quick start (Signet example)](#4-quick-start-signet-example)
 - [5. Other IdPs](#5-other-idps)
 - [6. Migration from static tokens](#6-migration-from-static-tokens)
 - [7. Deployment snippets](#7-deployment-snippets)
@@ -34,7 +35,8 @@ server:
 Not supported yet:
 
 - Opaque tokens and RFC 7662 token introspection.
-- Signet personal API keys (`sgk_...`).
+- Provider-specific opaque API keys (for example Signet's `sgk_...` personal
+  API keys).
 - Scopes in an `scp` array claim (Okta, Azure AD). gorush reads the
   space-separated `scope` string claim only.
 - A fixed `jwks_url`. The JWKS location always comes from OIDC discovery.
@@ -45,7 +47,7 @@ Not supported yet:
 sequenceDiagram
     autonumber
     participant C as Caller service
-    participant I as IdP (Signet)
+    participant I as OIDC IdP
     participant G as gorush
     Note over G,I: Startup: OIDC discovery (gorush exits if it fails)
     G->>I: GET /.well-known/openid-configuration
@@ -69,9 +71,11 @@ from the IdP's discovery document.
 
 **Audience and RFC 8707 `resource`.** The `aud` claim says which API a token is
 for. gorush rejects tokens whose `aud` doesn't contain `api.auth.oauth.audience`,
-so a token minted for another API can't be replayed against gorush. With Signet,
-the caller requests a token with `resource=<gorush audience>` (RFC 8707) and
-Signet puts that value in `aud`. Pick a stable URL that identifies your gorush
+so a token minted for another API can't be replayed against gorush. How a
+caller asks for that `aud` depends on the IdP: with RFC 8707 resource
+indicators (Signet and others) it sends `resource=<gorush audience>` in the
+token request; Auth0 uses an `audience` parameter; Keycloak uses an audience
+mapper. Pick a stable URL that identifies your gorush
 deployment, for example `https://gorush.example.com`.
 
 **Scopes.** gorush has two route groups:
@@ -84,11 +88,12 @@ deployment, for example `https://gorush.example.com`.
 An empty scope disables the check for that group: any valid token is enough.
 Static-token callers pass every scope check. Scopes only restrict OAuth tokens.
 
-**Why `required_claims: {type: access}` matters.** Signet signs refresh tokens
-with the same key as access tokens and marks them with `type: refresh`. Without
-a `type` check, a refresh token whose `aud` matches would be accepted as if it
-were an access token. Always set `required_claims: {type: access}` for Signet.
-gorush logs a `WARN` at startup when OAuth is enabled and `required_claims` is
+**Why `required_claims` matters.** Many IdPs sign refresh tokens (and ID
+tokens) with the same key as access tokens. gorush checks the signature, `iss`,
+`aud` and expiry, so a refresh token whose `aud` matches would be accepted as
+if it were an access token. Use `required_claims` to demand a claim that only
+access tokens carry, for example `{type: access}` (Signet) or `{typ: Bearer}`
+(Keycloak). gorush logs a `WARN` at startup when OAuth is enabled and `required_claims` is
 empty.
 
 **Chain order.** For each request gorush first compares the bearer value with
@@ -108,9 +113,9 @@ api:
     oauth:
       enabled: false
       issuer: ""               # OIDC issuer; discovery at <issuer>/.well-known/openid-configuration
-      audience: ""             # required `aud` (for Signet: the RFC 8707 `resource` value)
+      audience: ""             # required `aud` (often the RFC 8707 `resource` value)
       skip_audience: false     # explicit opt-out of the `aud` check
-      required_claims: {}      # exact-match claims; Signet MUST use {type: access}
+      required_claims: {}      # exact-match claims only access tokens carry, e.g. {type: access}
       allowed_client_ids: []   # optional client_id allowlist
       verify_timeout: 5s       # per-request verification timeout
       scopes:
@@ -123,10 +128,10 @@ api:
 | Field                | Type / default           | Meaning |
 | -------------------- | ------------------------ | ------- |
 | `enabled`            | bool / `false`           | Master switch. When true, OIDC discovery runs at startup and a failure exits the process. gorush never falls back to static-only. |
-| `issuer`             | string / `""`            | Must equal the token `iss` byte for byte. Signet: its `BASE_URL`. Keycloak: `https://kc.example.com/realms/<realm>`. Required when enabled. |
-| `audience`           | string / `""`            | The token `aud` must contain it. Signet: the RFC 8707 `resource` value the caller requests. Required unless `skip_audience` is true. |
+| `issuer`             | string / `""`            | Must equal the token `iss` byte for byte; copy it from the IdP's discovery document. Examples: Keycloak `https://kc.example.com/realms/<realm>`, Auth0 `https://<tenant>.auth0.com/`, Signet its `BASE_URL`. Required when enabled. |
+| `audience`           | string / `""`            | The token `aud` must contain it, for example the RFC 8707 `resource` value or Auth0 API identifier the caller requests. Required unless `skip_audience` is true. |
 | `skip_audience`      | bool / `false`           | Explicit opt-out for IdPs that emit no `aud`. Can't be combined with `audience`. |
-| `required_claims`    | map[string]string / `{}` | Every pair must match a claim in the token exactly, otherwise `401`. String, boolean (`true`/`false`) and numeric claims are compared by their string form. Signet **must** set `type: access`. YAML keys are lower-cased by the config loader, so a claim name that has no exact match is matched case-insensitively. |
+| `required_claims`    | map[string]string / `{}` | Every pair must match a claim in the token exactly, otherwise `401`. String, boolean (`true`/`false`) and numeric claims are compared by their string form. Set it whenever the IdP signs refresh or ID tokens with the same key, e.g. `type: access` (Signet) or `typ: Bearer` (Keycloak). YAML keys are lower-cased by the config loader, so a claim name that has no exact match is matched case-insensitively. |
 | `allowed_client_ids` | []string / `[]`          | When non-empty, the token `client_id` claim must be in the list, otherwise `401`. |
 | `verify_timeout`     | duration / `5s`          | Upper bound for verifying one token, including a JWKS refresh. A timeout while the caller is still connected returns `503`. Must be at least `1ms`; always give a unit (`5` would mean 5 nanoseconds). |
 | `scopes.push`        | string / `""`            | Scope required by `POST /api/push` and gRPC `Send`. Empty means a valid token is enough. |
@@ -140,7 +145,7 @@ Environment variables override the YAML file.
 | Env                                       | Example                      | Format |
 | ----------------------------------------- | ---------------------------- | ------ |
 | `GORUSH_API_AUTH_OAUTH_ENABLED`           | `true`                       | bool |
-| `GORUSH_API_AUTH_OAUTH_ISSUER`            | `https://signet.example.com` | string |
+| `GORUSH_API_AUTH_OAUTH_ISSUER`            | `https://idp.example.com` | string |
 | `GORUSH_API_AUTH_OAUTH_AUDIENCE`          | `https://gorush.example.com` | string |
 | `GORUSH_API_AUTH_OAUTH_SKIP_AUDIENCE`     | `false`                      | bool |
 | `GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS`   | `"type=access tier=prod"`    | space-separated `key=value` pairs |
@@ -171,9 +176,11 @@ gorush refuses to start, with an error naming the option, when:
 `/api/config` shows the `oauth` section as configured (it holds no secrets).
 Static `tokens` stay `[REDACTED]`.
 
-## 4. Quick start with Signet
+## 4. Quick start (Signet example)
 
-This runs Signet and gorush on one machine. Signet listens on `8080`, gorush on
+This walks through a complete setup with Signet as the IdP; it is the flow
+verified end to end. Any OIDC provider works the same way on the gorush side
+(see [section 5](#5-other-idps)). This runs Signet and gorush on one machine. Signet listens on `8080`, gorush on
 `8088` (HTTP) and `9000` (gRPC). You need Go, `make`, `openssl`, `curl`, `jq` and
 (for the gRPC step) [`grpcurl`](https://github.com/fullstorydev/grpcurl).
 
@@ -463,7 +470,7 @@ Docker:
 ```bash
 docker run --rm -p 8088:8088 -p 9000:9000 \
   -e GORUSH_API_AUTH_OAUTH_ENABLED=true \
-  -e GORUSH_API_AUTH_OAUTH_ISSUER=https://signet.example.com \
+  -e GORUSH_API_AUTH_OAUTH_ISSUER=https://idp.example.com \
   -e GORUSH_API_AUTH_OAUTH_AUDIENCE=https://gorush.example.com \
   -e GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS="type=access" \
   -e GORUSH_API_AUTH_OAUTH_SCOPES_PUSH=push:send \
@@ -481,7 +488,7 @@ services:
       - "8088:8088"
     environment:
       GORUSH_API_AUTH_OAUTH_ENABLED: "true"
-      GORUSH_API_AUTH_OAUTH_ISSUER: "https://signet.example.com"
+      GORUSH_API_AUTH_OAUTH_ISSUER: "https://idp.example.com"
       GORUSH_API_AUTH_OAUTH_AUDIENCE: "https://gorush.example.com"
       GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS: "type=access"
       GORUSH_API_AUTH_OAUTH_SCOPES_PUSH: "push:send"
@@ -498,7 +505,7 @@ metadata:
   name: gorush-oauth
 data:
   GORUSH_API_AUTH_OAUTH_ENABLED: "true"
-  GORUSH_API_AUTH_OAUTH_ISSUER: "https://signet.example.com"
+  GORUSH_API_AUTH_OAUTH_ISSUER: "https://idp.example.com"
   GORUSH_API_AUTH_OAUTH_AUDIENCE: "https://gorush.example.com"
   GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS: "type=access"
   GORUSH_API_AUTH_OAUTH_SCOPES_PUSH: "push:send"
@@ -543,11 +550,11 @@ logs never contain the token.
 | ------- | ----- | --- |
 | gorush exits: `issuer discovery failed ... connection refused` | IdP not reachable at startup | Start the IdP first or fix `issuer`. gorush won't start without it. |
 | gorush exits: `issuer discovery failed ... did not match the issuer URL returned by provider` | `issuer` differs from the discovery document, often a trailing slash | Copy `issuer` from `<issuer>/.well-known/openid-configuration`. |
-| Every token gets `401`; Signet discovery lists only `HS256` | Signet signs with the shared secret and has no JWKS | Set `JWT_SIGNING_ALGORITHM=ES256` (or `RS256`) and a private key. |
-| Token request fails with `invalid_target` | `resource` isn't on the Signet client's allowed resources | Add the exact value to the client's **Allowed resources**. |
-| `401` with a fresh token | `aud` doesn't contain `audience` (wrong `resource`) | Request the token with `resource=<audience>`; decode it to check `aud`. |
-| `403 insufficient_scope` | The token lacks `scopes.push` / `scopes.read` | Add the scope to the client and request it. |
-| A refresh token is accepted | `required_claims` is empty | Set `required_claims: {type: access}` (Signet). |
+| Every token gets `401`; discovery lists only `HS256` in `id_token_signing_alg_values_supported` | The IdP signs with a shared secret and publishes no usable JWKS | Switch the IdP to an asymmetric key (RS256 / ES256). Signet: `JWT_SIGNING_ALGORITHM=ES256` plus a private key. |
+| Token request fails with `invalid_target` | The IdP doesn't allow this client to request that `resource` | Allow the exact value for the client. Signet: add it to the client's **Allowed resources**. |
+| `401` with a fresh token | `aud` doesn't contain `audience` (wrong `resource` / `audience` in the token request) | Request the token for gorush's audience; decode it to check `aud`. |
+| `403 insufficient_scope` | The token lacks `scopes.push` / `scopes.read` | Grant the scope to the client in the IdP and request it. |
+| A refresh token is accepted | `required_claims` is empty | Require a claim only access tokens carry, e.g. `{type: access}` (Signet) or `{typ: Bearer}` (Keycloak). |
 | `401` right after the token was issued | Clock skew between IdP and gorush makes `nbf`/`exp` fail | Sync clocks with NTP. |
 | gorush exits: `invalid api.auth.oauth.required_claims item "type": want key=value` | Malformed `GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS` | Use `key=value` pairs separated by spaces. |
 
@@ -556,15 +563,15 @@ logs never contain the token.
 - **Fail closed.** With OAuth enabled, gorush won't start if discovery fails,
   and it never silently drops back to static-only or open mode.
 - **Revocation.** Verification is offline, so a revoked token keeps working
-  until it expires. Use short access-token lifetimes (for example Signet's
-  `short` token profile) for callers that can send pushes.
+  until it expires. Configure short access-token lifetimes in your IdP (for
+  example 5–15 minutes) for callers that can send pushes.
 - **No token logging.** Tokens never appear in logs, error messages or
   `/api/config`. Rejection reasons are logged at debug level without the token.
 - **Use TLS** between callers and gorush (`core.ssl`, `core.auto_tls`, or a
   TLS-terminating proxy). A bearer token is as good as a password while it's
   valid.
 - **Set `required_claims`** for any IdP that signs refresh or ID tokens with the
-  same key as access tokens (Signet: `{type: access}`).
+  same key as access tokens.
 - **Issuer outages return `503`, not `401`.** gorush only contacts the JWKS
   endpoint when it needs keys (first request, or a new `kid` after key
   rotation). If that fetch times out, is refused, or gets an HTTP error, gorush
