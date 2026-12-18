@@ -10,6 +10,8 @@ A push notification micro server using [Gin](https://github.com/gin-gonic/gin) f
 [![Netlify Status](https://api.netlify.com/api/v1/badges/8ab14c9f-44fd-4d9a-8bba-f73f76d253b1/deploy-status)](https://app.netlify.com/sites/gorush/deploys)
 [![Financial Contributors on Open Collective](https://opencollective.com/gorush/all/badge.svg?label=financial+contributors)](https://opencollective.com/gorush)
 
+Gorush is a single, self-hosted server that sends push notifications to iOS (APNs), Android (FCM) and Huawei (HMS) devices. Your backend sends one JSON request over the REST API or gRPC, and gorush delivers it to each platform, retries failures, and keeps success and failure counts. It ships as a single binary or Docker image, so you can run it on a VM, in Kubernetes, or on AWS Lambda.
+
 ## Quick Start
 
 Get started with gorush in 3 simple steps:
@@ -113,10 +115,6 @@ REST requests are enqueued (local channel, NSQ, NATS, or Redis) and consumed by 
 | [OAuth 2.0 Guide](docs/oauth.md)             | Full JWT access token guide with IdP examples                      |
 | [Deployment](docs/deployment.md)             | Docker, Docker Compose, Kubernetes, Helm, AWS Lambda, Netlify      |
 | [FAQ](docs/faq.md)                           | Common issues, performance tips, security best practices           |
-
-## Stargazers over time
-
-[![Stargazers over time](https://starchart.cc/appleboy/gorush.svg)](https://starchart.cc/appleboy/gorush)
 
 ## License
 
