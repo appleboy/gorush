@@ -4,7 +4,7 @@ Example `POST /api/push` request bodies for iOS (APNS). See the [request paramet
 
 Back to [README](../../README.md).
 
-Send normal notification.
+## Basic Notification
 
 ```json
 {
@@ -18,7 +18,9 @@ Send normal notification.
 }
 ```
 
-The following payload asks the system to display an alert with a Close button and a single action button.The title and body keys provide the contents of the alert. The “PLAY” string is used to retrieve a localized string from the appropriate Localizable.strings file of the app. The resulting string is used by the alert as the title of an action button. This payload also asks the system to badge the app’s icon with the number 5.
+## Alert with an Action Button
+
+The following payload asks the system to display an alert with a Close button and a single action button. The `title` and `body` keys provide the contents of the alert. The `PLAY` string is used to retrieve a localized string from the app's `Localizable.strings` file, and the result becomes the title of the action button. This payload also badges the app's icon with the number 5.
 
 ```json
 {
@@ -37,7 +39,9 @@ The following payload asks the system to display an alert with a Close button an
 }
 ```
 
-The following payload specifies that the device should display an alert message, plays a sound, and badges the app’s icon.
+## Sound and Badge
+
+The following payload asks the device to display an alert message, play a sound, and badge the app's icon.
 
 ```json
 {
@@ -45,7 +49,7 @@ The following payload specifies that the device should display an alert message,
     {
       "tokens": ["token_a", "token_b"],
       "platform": 1,
-      "message": "You got your emails.",
+      "message": "You've got new emails.",
       "badge": 9,
       "sound": {
         "critical": 1,
@@ -57,7 +61,9 @@ The following payload specifies that the device should display an alert message,
 }
 ```
 
-Add other fields which user defined via `data` field.
+## Custom Data
+
+Send your own key/value pairs to the app with the `data` field.
 
 ```json
 {
@@ -75,7 +81,9 @@ Add other fields which user defined via `data` field.
 }
 ```
 
-Support send notification from different environment. See the detail of [issue](https://github.com/appleboy/gorush/issues/246).
+## Production and Sandbox per Notification
+
+Override `ios.production` for a single notification with `"production": true` or `"development": true`, for example to reach both App Store and development builds from one server. See [issue #246](https://github.com/appleboy/gorush/issues/246) for background.
 
 ```diff
 {
@@ -96,7 +104,9 @@ Support send notification from different environment. See the detail of [issue](
 }
 ```
 
-Send a Live Activity push-to-start notification (requires a push-to-start token and `push_type` / topic for Live Activities):
+## Live Activity
+
+Send a Live Activity push-to-start notification. It needs a push-to-start token, `push_type: liveactivity`, and the `<bundle ID>.push-type.liveactivity` topic:
 
 ```json
 {

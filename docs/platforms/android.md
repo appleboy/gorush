@@ -4,20 +4,24 @@ Example `POST /api/push` request bodies for Android (FCM), including Firebase In
 
 Back to [README](../../README.md).
 
-Send normal notification.
+The examples target devices by Firebase Installation ID (`fids`), which Firebase recommends. Existing integrations can use `tokens` (FCM registration tokens) in the same places; see [Android FID Example](#android-fid-example).
+
+## Basic Notification
 
 ```json
 {
   "notifications": [
     {
-      "tokens": ["token_a", "token_b"],
+      "fids": ["fid_a", "fid_b"],
       "platform": 2,
       "message": "Hello World Android!",
-      "title": "You got message"
+      "title": "You've got a message"
     }
   ]
 }
 ```
+
+## Analytics Label
 
 Label associated with the message's analytics data.
 
@@ -25,10 +29,10 @@ Label associated with the message's analytics data.
 {
   "notifications": [
     {
-      "tokens": ["token_a", "token_b"],
+      "fids": ["fid_a", "fid_b"],
       "platform": 2,
       "message": "Hello World Android!",
-      "title": "You got message",
+      "title": "You've got a message",
       "fcm_options": {
         "analytics_label": "example"
       }
@@ -37,35 +41,41 @@ Label associated with the message's analytics data.
 }
 ```
 
-Add `notification` payload.
+## Icon and Color
+
+Android display options go in `android.notification` (the FCM [AndroidNotification](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages#androidnotification)). The top-level `notification` object only carries `title`, `body` and `image`.
 
 ```json
 {
   "notifications": [
     {
-      "tokens": ["token_a", "token_b"],
+      "fids": ["fid_a", "fid_b"],
       "platform": 2,
       "message": "Hello World Android!",
-      "title": "You got message",
-      "notification": {
-        "icon": "myicon",
-        "color": "#112244"
+      "title": "You've got a message",
+      "android": {
+        "notification": {
+          "icon": "myicon",
+          "color": "#112244"
+        }
       }
     }
   ]
 }
 ```
 
-Add other fields which user defined via `data` field.
+## Custom Data
+
+Send your own key/value pairs to the app with the `data` field.
 
 ```json
 {
   "notifications": [
     {
-      "tokens": ["token_a", "token_b"],
+      "fids": ["fid_a", "fid_b"],
       "platform": 2,
       "message": "Hello World Android!",
-      "title": "You got message",
+      "title": "You've got a message",
       "data": {
         "Nick": "Mario",
         "body": "great match!",
@@ -76,7 +86,7 @@ Add other fields which user defined via `data` field.
 }
 ```
 
-Send messages to topic
+## Topic Message
 
 ```json
 {
@@ -105,7 +115,7 @@ Use `fids` to target devices by FID. Each FID is sent as its own FCM message, an
       "fids": ["fid_a", "fid_b"],
       "platform": 2,
       "message": "Hello World Android!",
-      "title": "You got message"
+      "title": "You've got a message"
     }
   ]
 }

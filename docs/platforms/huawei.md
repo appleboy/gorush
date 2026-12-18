@@ -4,7 +4,7 @@ Example `POST /api/push` request bodies for Huawei (HMS). See the [request param
 
 Back to [README](../../README.md).
 
-Send normal notification.
+## Basic Notification
 
 ```json
 {
@@ -13,13 +13,15 @@ Send normal notification.
       "tokens": ["token_a", "token_b"],
       "platform": 3,
       "message": "Hello World Huawei!",
-      "title": "You got message"
+      "title": "You've got a message"
     }
   ]
 }
 ```
 
-Add `notification` payload.
+## Notification Payload
+
+`huawei_notification` maps to the HMS `message.android.notification` object.
 
 ```json
 {
@@ -28,7 +30,7 @@ Add `notification` payload.
       "tokens": ["token_a", "token_b"],
       "platform": 3,
       "message": "Hello World Huawei!",
-      "title": "You got message",
+      "title": "You've got a message",
       "huawei_notification": {
         "icon": "myicon",
         "color": "#112244"
@@ -38,7 +40,9 @@ Add `notification` payload.
 }
 ```
 
-Add other fields which user defined via `huawei_data` field.
+## Custom Data
+
+Send your own data with `huawei_data`. It must be a JSON object encoded as a string, so escape the inner double quotes.
 
 ```json
 {
@@ -46,13 +50,13 @@ Add other fields which user defined via `huawei_data` field.
     {
       "tokens": ["token_a", "token_b"],
       "platform": 3,
-      "huawei_data": "{'title' : 'Mario','message' : 'great match!', 'Room' : 'PortugalVSDenmark'}"
+      "huawei_data": "{\"title\":\"Mario\",\"message\":\"great match!\",\"Room\":\"PortugalVSDenmark\"}"
     }
   ]
 }
 ```
 
-Send messages to topics
+## Topic Message
 
 ```json
 {
@@ -61,7 +65,7 @@ Send messages to topics
       "topic": "foo-bar",
       "platform": 3,
       "message": "This is a Huawei Mobile Services Topic Message",
-      "title": "You got message"
+      "title": "You've got a message"
     }
   ]
 }

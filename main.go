@@ -178,20 +178,22 @@ Server Options:
     --proxy <proxy>                  Proxy URL
     --pid <pid path>                 Process identifier path
     --redis-addr <redis addr>        Redis addr (default: localhost:6379)
-    --ping                           healthy check command for container
+    --ping                           Health check command for containers
 iOS Options:
-    -i, --key <file>                 certificate key file path
-    -P, --password <password>        certificate key password
-    --ios                            enabled iOS (default: false)
+    -i, --key <file>                 Certificate or auth key file path (.pem, .p12 or .p8)
+    -P, --password <password>        Certificate key password
+    --key-id <key id>                Key ID for a .p8 auth key
+    --team-id <team id>              Team ID for a .p8 auth key
+    --ios                            Enable iOS (default: false)
     --production                     iOS production mode (default: false)
 Android Options:
     --fcm-key <fcm_key_path>         FCM Credentials Key Path
-    --android                        enabled android (default: false)
+    --android                        Enable Android (default: false)
     --fid <fid>                      Firebase Installation ID (Android only, not a registration token)
 Huawei Options:
     -hk, --hmskey <hms_key>          HMS App Secret
     -hid, --hmsid <hms_id>           HMS App ID
-    --huawei                         enabled huawei (default: false)
+    --huawei                         Enable Huawei (default: false)
 Common Options:
     --topic <topic>                  iOS, Android or Huawei topic message
     --retry <count>                  Retry count for failed sends (overrides max_retry config)
