@@ -3,13 +3,13 @@
 gorush can accept OAuth 2.0 JWT access tokens from your identity provider (IdP)
 on its HTTP API and gRPC `Send` call. This guide covers how it works, every
 option, an end-to-end quick start (using
-[Signet](https://github.com/go-signet/signet) as the example IdP), examples for
+[Ory Hydra](https://github.com/ory/hydra) as the example IdP), examples for
 other IdPs, migration from static tokens, and troubleshooting.
 
 - [1. Overview](#1-overview)
 - [2. Concepts](#2-concepts)
 - [3. Configuration reference](#3-configuration-reference)
-- [4. Quick start (Signet example)](#4-quick-start-signet-example)
+- [4. Quick start (Ory Hydra example)](#4-quick-start-ory-hydra-example)
 - [5. Other IdPs](#5-other-idps)
 - [6. Migration from static tokens](#6-migration-from-static-tokens)
 - [7. Deployment snippets](#7-deployment-snippets)
@@ -35,10 +35,9 @@ server:
 Not supported yet:
 
 - Opaque tokens and RFC 7662 token introspection.
-- Provider-specific opaque API keys (for example Signet's `sgk_...` personal
-  API keys).
-- Scopes in an `scp` array claim (Okta, Azure AD). gorush reads the
-  space-separated `scope` string claim only.
+- Provider-specific opaque API keys or personal access tokens.
+- Scopes in an `scp` array claim (Okta, Azure AD, and Ory Hydra by default).
+  gorush reads the space-separated `scope` string claim only.
 - A fixed `jwks_url`. The JWKS location always comes from OIDC discovery.
 - Symmetric (HS256) issuers. The issuer must sign with an asymmetric key
   (RS256 or ES256) and publish it as a JWKS.
@@ -51,8 +50,8 @@ sequenceDiagram
     participant G as gorush
     Note over G,I: Startup: OIDC discovery (gorush exits if it fails)
     G->>I: GET /.well-known/openid-configuration
-    C->>I: POST /oauth/token (client_credentials, scope, resource)
-    I-->>C: JWT access token (aud = resource)
+    C->>I: POST token endpoint (client_credentials, scope, audience/resource)
+    I-->>C: JWT access token (aud = gorush audience)
     C->>G: POST /api/push, Authorization: Bearer JWT
     opt First token, or unknown kid
         G->>I: GET JWKS
@@ -73,9 +72,8 @@ from the IdP's discovery document.
 for. gorush rejects tokens whose `aud` doesn't contain `api.auth.oauth.audience`,
 so a token minted for another API can't be replayed against gorush. How a
 caller asks for that `aud` depends on the IdP: with RFC 8707 resource
-indicators (Signet and others) it sends `resource=<gorush audience>` in the
-token request; Auth0 uses an `audience` parameter; Keycloak uses an audience
-mapper. Pick a stable URL that identifies your gorush
+indicators it sends `resource=<gorush audience>` in the token request; Ory
+Hydra and Auth0 use an `audience` parameter; Keycloak uses an audience mapper. Pick a stable URL that identifies your gorush
 deployment, for example `https://gorush.example.com`.
 
 **Scopes.** gorush has two route groups:
@@ -92,8 +90,7 @@ Static-token callers pass every scope check. Scopes only restrict OAuth tokens.
 tokens) with the same key as access tokens. gorush checks the signature, `iss`,
 `aud` and expiry, so a refresh token whose `aud` matches would be accepted as
 if it were an access token. Use `required_claims` to demand a claim that only
-access tokens carry, for example `{type: access}` (Signet) or `{typ: Bearer}`
-(Keycloak). gorush logs a `WARN` at startup when OAuth is enabled and `required_claims` is
+access tokens carry, for example `{typ: Bearer}` (Keycloak). gorush logs a `WARN` at startup when OAuth is enabled and `required_claims` is
 empty.
 
 **Chain order.** For each request gorush first compares the bearer value with
@@ -128,10 +125,10 @@ api:
 | Field                | Type / default           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                            |
 | -------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `enabled`            | bool / `false`           | Master switch. When true, OIDC discovery runs at startup and a failure exits the process. gorush never falls back to static-only.                                                                                                                                                                                                                                                                                  |
-| `issuer`             | string / `""`            | Must equal the token `iss` byte for byte; copy it from the IdP's discovery document. Examples: Keycloak `https://kc.example.com/realms/<realm>`, Auth0 `https://<tenant>.auth0.com/`, Signet its `BASE_URL`. Required when enabled.                                                                                                                                                                                |
+| `issuer`             | string / `""`            | Must equal the token `iss` byte for byte; copy it from the IdP's discovery document. Examples: Keycloak `https://kc.example.com/realms/<realm>`, Auth0 `https://<tenant>.auth0.com/`, Ory Hydra its `urls.self.issuer`. Required when enabled.                                                                                                                                                                     |
 | `audience`           | string / `""`            | The token `aud` must contain it, for example the RFC 8707 `resource` value or Auth0 API identifier the caller requests. Required unless `skip_audience` is true.                                                                                                                                                                                                                                                   |
 | `skip_audience`      | bool / `false`           | Explicit opt-out for IdPs that emit no `aud`. Can't be combined with `audience`.                                                                                                                                                                                                                                                                                                                                   |
-| `required_claims`    | map[string]string / `{}` | Every pair must match a claim in the token exactly, otherwise `401`. String, boolean (`true`/`false`) and numeric claims are compared by their string form. Set it whenever the IdP signs refresh or ID tokens with the same key, e.g. `type: access` (Signet) or `typ: Bearer` (Keycloak). YAML keys are lower-cased by the config loader, so a claim name that has no exact match is matched case-insensitively. |
+| `required_claims`    | map[string]string / `{}` | Every pair must match a claim in the token exactly, otherwise `401`. String, boolean (`true`/`false`) and numeric claims are compared by their string form. Set it whenever the IdP signs refresh or ID tokens with the same key, e.g. `typ: Bearer` (Keycloak). YAML keys are lower-cased by the config loader, so a claim name that has no exact match is matched case-insensitively.                            |
 | `allowed_client_ids` | []string / `[]`          | When non-empty, the token `client_id` claim must be in the list, otherwise `401`.                                                                                                                                                                                                                                                                                                                                  |
 | `verify_timeout`     | duration / `5s`          | Upper bound for verifying one token, including a JWKS refresh. A timeout while the caller is still connected returns `503`. Must be at least `1ms`; always give a unit (`5` would mean 5 nanoseconds).                                                                                                                                                                                                             |
 | `scopes.push`        | string / `""`            | Scope required by `POST /api/push` and gRPC `Send`. Empty means a valid token is enough.                                                                                                                                                                                                                                                                                                                           |
@@ -176,74 +173,71 @@ gorush refuses to start, with an error naming the option, when:
 `/api/config` shows the `oauth` section as configured (it holds no secrets).
 Static `tokens` stay `[REDACTED]`.
 
-## 4. Quick start (Signet example)
+## 4. Quick start (Ory Hydra example)
 
-This walks through a complete setup with Signet as the IdP; it is the flow
-verified end to end. Any OIDC provider works the same way on the gorush side
-(see [section 5](#5-other-idps)). This runs Signet and gorush on one machine. Signet listens on `8080`, gorush on
-`8088` (HTTP) and `9000` (gRPC). You need Go, `make`, `openssl`, `curl`, `jq` and
-(for the gRPC step) [`grpcurl`](https://github.com/fullstorydev/grpcurl).
+This walks through a complete setup with [Ory Hydra](https://github.com/ory/hydra)
+as the IdP; it is the flow verified end to end (Hydra `v25.4.0`). Any OIDC
+provider works the same way on the gorush side (see
+[section 5](#5-other-idps)). This runs Hydra and gorush on one machine. Hydra
+listens on `4444` (public) and `4445` (admin), gorush on `8088` (HTTP) and
+`9000` (gRPC). You need Docker, `openssl`, `curl`, `jq` and (for the gRPC step)
+[`grpcurl`](https://github.com/fullstorydev/grpcurl).
 
-### 4.1 Run Signet with an ES256 key
+### 4.1 Run Hydra with JWT access tokens
 
-gorush needs the issuer to publish a JWKS, so Signet must sign with RS256 or
-ES256 (not the default HS256). In a Signet checkout:
-
-```bash
-cp .env.example .env
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out es256.pem
-cat >> .env <<EOF
-JWT_SECRET=$(openssl rand -hex 32)
-SESSION_SECRET=$(openssl rand -hex 32)
-BASE_URL=http://localhost:8080
-JWT_SIGNING_ALGORITHM=ES256
-JWT_PRIVATE_KEY_PATH=$PWD/es256.pem
-EOF
-make && ./bin/signet server
-```
-
-- `BASE_URL` becomes the token `iss`, and so gorush's `issuer`.
-- Leave `JWT_AUDIENCE` unset. If it were set to gorush's audience, refresh
-  tokens would carry that `aud` too, and only `required_claims` would stop
-  them. With it unset, `aud` comes only from the `resource` the caller
-  requests.
-
-Signet is ready when this returns JSON with `"issuer": "http://localhost:8080"`
-and `"id_token_signing_alg_values_supported": ["ES256"]`:
+By default Hydra issues opaque access tokens and puts scopes in an `scp` array.
+gorush needs JWTs with a space-separated `scope` string, so set both
+strategies:
 
 ```bash
-curl -s http://localhost:8080/.well-known/openid-configuration | jq '{issuer,jwks_uri,id_token_signing_alg_values_supported}'
+docker run -d --name hydra -p 4444:4444 -p 4445:4445 \
+  -e DSN=memory \
+  -e SECRETS_SYSTEM=$(openssl rand -hex 16) \
+  -e URLS_SELF_ISSUER=http://localhost:4444 \
+  -e STRATEGIES_ACCESS_TOKEN=jwt \
+  -e STRATEGIES_JWT_SCOPE_CLAIM=string \
+  oryd/hydra:v25.4.0 serve all --dev
 ```
 
-On first start Signet writes the admin password to `signet-credentials.txt`.
+- `URLS_SELF_ISSUER` becomes the token `iss`, and so gorush's `issuer`.
+- `STRATEGIES_ACCESS_TOKEN=jwt` makes access tokens RS256-signed JWTs whose
+  keys Hydra publishes at `/.well-known/jwks.json`.
+- `STRATEGIES_JWT_SCOPE_CLAIM=string` writes scopes to `scope` instead of
+  `scp`. Without it every scope check fails with `403`.
+- `DSN=memory` and `--dev` (plain HTTP) are for a laptop only. In production
+  use PostgreSQL or MySQL, a fixed `SECRETS_SYSTEM`, and TLS.
+
+Hydra is ready when this returns JSON with `"issuer": "http://localhost:4444"`
+and `"id_token_signing_alg_values_supported": ["RS256"]`:
+
+```bash
+curl -s http://localhost:4444/.well-known/openid-configuration | jq '{issuer,jwks_uri,id_token_signing_alg_values_supported}'
+```
 
 ### 4.2 Create a client for the caller
 
-Sign in at `http://localhost:8080/login` as `admin`, open
-`http://localhost:8080/admin/clients/new`, and create a client with:
-
-| Field                   | Value                  |
-| ----------------------- | ---------------------- |
-| Client name             | `gorush-caller`        |
-| Client type             | Confidential           |
-| Scopes                  | `push:send stats:read` |
-| Allowed resources       | `https://gorush.local` |
-| Client Credentials flow | enabled                |
-
-**Allowed resources** is required: Signet rejects a `resource` that isn't on
-the client's allowlist with `invalid_target`, and the list is empty by
-default. Enter it exactly (no trailing slash).
-
-Copy the client ID and the client secret (shown once) into your shell:
+Create a client through Hydra's admin API (the `hydra` CLI ships in the
+image):
 
 ```bash
-CID=<client id>
-CSECRET=<client secret>
+docker exec hydra hydra create oauth2-client --endpoint http://localhost:4445 \
+  --name gorush-caller --grant-type client_credentials \
+  --scope push:send --scope stats:read \
+  --audience https://gorush.local \
+  --token-endpoint-auth-method client_secret_post \
+  --format json > client.json
+CID=$(jq -r .client_id client.json)
+CSECRET=$(jq -r .client_secret client.json)
 ```
+
+`--audience` is an allowlist: Hydra rejects a token request for any other
+audience with `invalid_request` ("has not been whitelisted"). Enter it exactly
+(no trailing slash). The client secret is only shown in this output, so keep
+`client.json` until you've copied it.
 
 ### 4.3 Configure and start gorush
 
-Save as `/tmp/gorush-oauth.yml`:
+Save as `/tmp/gorush-oauth.yml`, replacing `<client id>` with `$CID`:
 
 ```yaml
 core:
@@ -264,9 +258,9 @@ api:
     tokens: ["legacy-static"]
     oauth:
       enabled: true
-      issuer: "http://localhost:8080"
+      issuer: "http://localhost:4444"
       audience: "https://gorush.local"
-      required_claims: { type: access }
+      allowed_client_ids: ["<client id>"]
       scopes: { push: "push:send", read: "stats:read" }
 ```
 
@@ -276,15 +270,21 @@ gorush -c /tmp/gorush-oauth.yml
 
 gorush is ready when the log shows `HTTPD server is running on 8088 port.`
 
+There is no `required_claims` here, so gorush logs a `WARN` at startup. Hydra
+access tokens carry no claim that marks them as access tokens, but in this
+setup that is safe: Hydra's refresh tokens are opaque, not JWTs, and its ID
+tokens carry the client ID as `aud`, so they fail gorush's audience check.
+`allowed_client_ids` additionally limits access to this one client.
+
 The same `api.auth` settings as environment variables (with the `api:` block
 removed from the YAML file):
 
 ```bash
 GORUSH_API_AUTH_TOKENS="legacy-static" \
 GORUSH_API_AUTH_OAUTH_ENABLED=true \
-GORUSH_API_AUTH_OAUTH_ISSUER=http://localhost:8080 \
+GORUSH_API_AUTH_OAUTH_ISSUER=http://localhost:4444 \
 GORUSH_API_AUTH_OAUTH_AUDIENCE=https://gorush.local \
-GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS="type=access" \
+GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS="$CID" \
 GORUSH_API_AUTH_OAUTH_SCOPES_PUSH=push:send \
 GORUSH_API_AUTH_OAUTH_SCOPES_READ=stats:read \
 gorush -c /tmp/gorush-oauth.yml
@@ -292,16 +292,16 @@ gorush -c /tmp/gorush-oauth.yml
 
 ### 4.4 Get a token
 
-The `resource` parameter becomes the token's `aud`:
+The `audience` parameter becomes the token's `aud`:
 
 ```bash
-tok() { curl -s -X POST http://localhost:8080/oauth/token \
+tok() { curl -s -X POST http://localhost:4444/oauth2/token \
     -d grant_type=client_credentials -d client_id=$CID -d client_secret=$CSECRET \
-    -d resource=https://gorush.local -d scope="$1" | jq -r .access_token; }
+    -d audience=https://gorush.local -d scope="$1" | jq -r .access_token; }
 PUSH_TOKEN=$(tok "push:send"); READ_TOKEN=$(tok "stats:read")
 ```
 
-Decode the payload to check `iss`, `aud`, `scope` and `type`:
+Decode the payload to check `iss`, `aud`, `scope` and `client_id`:
 
 ```bash
 echo "$PUSH_TOKEN" | jq -R 'split(".")[1] | @base64d | fromjson'
@@ -309,18 +309,21 @@ echo "$PUSH_TOKEN" | jq -R 'split(".")[1] | @base64d | fromjson'
 
 ```json
 {
-  "aud": "https://gorush.local",
-  "client_id": "d7f057e5-b1cd-45cc-b274-4f987d9656f6",
-  "exp": 1797480448,
-  "iat": 1797476848,
-  "iss": "http://localhost:8080",
-  "jti": "ed43a608-7070-4678-b7f4-60b50cd00dfd",
+  "aud": ["https://gorush.local"],
+  "client_id": "4008285c-e75c-4263-b5f7-02ec7a81e0e3",
+  "exp": 1797588265,
+  "ext": {},
+  "iat": 1797584666,
+  "iss": "http://localhost:4444",
+  "jti": "134567b6-f859-4af0-bce7-f4c23a45c3f4",
+  "nbf": 1797584666,
   "scope": "push:send",
-  "sub": "client:d7f057e5-b1cd-45cc-b274-4f987d9656f6",
-  "type": "access",
-  "user_id": "client:d7f057e5-b1cd-45cc-b274-4f987d9656f6"
+  "sub": "4008285c-e75c-4263-b5f7-02ec7a81e0e3"
 }
 ```
+
+A token requested without `audience` has an empty `aud`, and gorush rejects it
+with `401`.
 
 ### 4.5 Call gorush
 
@@ -550,11 +553,12 @@ logs never contain the token.
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | gorush exits: `issuer discovery failed ... connection refused`                                  | IdP not reachable at startup                                                          | Start the IdP first or fix `issuer`. gorush won't start without it.                                            |
 | gorush exits: `issuer discovery failed ... did not match the issuer URL returned by provider`   | `issuer` differs from the discovery document, often a trailing slash                  | Copy `issuer` from `<issuer>/.well-known/openid-configuration`.                                                |
-| Every token gets `401`; discovery lists only `HS256` in `id_token_signing_alg_values_supported` | The IdP signs with a shared secret and publishes no usable JWKS                       | Switch the IdP to an asymmetric key (RS256 / ES256). Signet: `JWT_SIGNING_ALGORITHM=ES256` plus a private key. |
-| Token request fails with `invalid_target`                                                       | The IdP doesn't allow this client to request that `resource`                          | Allow the exact value for the client. Signet: add it to the client's **Allowed resources**.                    |
+| Every token gets `401`; discovery lists only `HS256` in `id_token_signing_alg_values_supported` | The IdP signs with a shared secret and publishes no usable JWKS                       | Switch the IdP to an asymmetric key (RS256 / ES256).                                                           |
+| Token request fails with `invalid_target`, or Hydra's "audience has not been whitelisted"       | The IdP doesn't allow this client to request that `resource` / `audience`             | Allow the exact value for the client. Ory Hydra: add it to the client's `audience` list.                       |
 | `401` with a fresh token                                                                        | `aud` doesn't contain `audience` (wrong `resource` / `audience` in the token request) | Request the token for gorush's audience; decode it to check `aud`.                                             |
 | `403 insufficient_scope`                                                                        | The token lacks `scopes.push` / `scopes.read`                                         | Grant the scope to the client in the IdP and request it.                                                       |
-| A refresh token is accepted                                                                     | `required_claims` is empty                                                            | Require a claim only access tokens carry, e.g. `{type: access}` (Signet) or `{typ: Bearer}` (Keycloak).        |
+| `403 insufficient_scope` although the client has the scope                                      | The IdP puts scopes in an `scp` array (Ory Hydra's default), not a `scope` string     | Ory Hydra: set `strategies.jwt.scope_claim` to `string` (`STRATEGIES_JWT_SCOPE_CLAIM=string`).                 |
+| A refresh token is accepted                                                                     | `required_claims` is empty                                                            | Require a claim only access tokens carry, e.g. `{typ: Bearer}` (Keycloak).                                     |
 | `401` right after the token was issued                                                          | Clock skew between IdP and gorush makes `nbf`/`exp` fail                              | Sync clocks with NTP.                                                                                          |
 | gorush exits: `invalid api.auth.oauth.required_claims item "type": want key=value`              | Malformed `GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS`                                     | Use `key=value` pairs separated by spaces.                                                                     |
 
