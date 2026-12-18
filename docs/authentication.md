@@ -58,7 +58,7 @@ scrape_configs:
 ## OAuth 2.0 (JWT access tokens)
 
 If you already run an OAuth 2.0 / OIDC identity provider (for example
-Keycloak, Auth0 or [Signet](https://github.com/go-signet/signet)), gorush can
+Keycloak, Auth0 or [Ory Hydra](https://github.com/ory/hydra)), gorush can
 accept its JWT access tokens instead of, or alongside, the static tokens.
 gorush verifies each token offline against the issuer's JWKS (signature, `iss`,
 `aud`, `exp`/`nbf`), then checks the scope the route needs. Static tokens are
@@ -89,6 +89,6 @@ exits if the issuer can't be reached.
 | Issuer keys unavailable  | `503`, retry later                                                                              | `Unavailable`      |
 
 See [docs/oauth.md](oauth.md) for the full guide: every option and
-environment variable, an end-to-end quick start (using Signet as the example
-IdP), Keycloak and Auth0 examples,
+environment variable, an end-to-end quick start (using Ory Hydra as the
+example IdP), Keycloak and Auth0 examples,
 migration steps, and troubleshooting.
