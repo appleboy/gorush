@@ -29,7 +29,7 @@ server:
   scope. There is no call to the IdP per request. The JWKS is fetched again
   only when a token carries an unknown key ID (`kid`).
 - It works alongside the static tokens from
-  [API Authentication](../README.md#api-authentication). Static tokens are
+  [API Authentication](authentication.md). Static tokens are
   checked first, then OAuth, so you can migrate callers gradually.
 
 Not supported yet:
