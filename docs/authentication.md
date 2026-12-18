@@ -82,11 +82,11 @@ An empty scope means any valid token is enough, and static tokens pass every
 scope check. When OAuth is enabled, gorush runs OIDC discovery at startup and
 exits if the issuer can't be reached.
 
-| Result                   | HTTP                                                                | gRPC               |
-| ------------------------ | ------------------------------------------------------------------- | ------------------ |
-| Missing or invalid token | `401`, `WWW-Authenticate: Bearer realm="gorush", error="invalid_token"`                                 | `Unauthenticated`  |
+| Result                   | HTTP                                                                                            | gRPC               |
+| ------------------------ | ----------------------------------------------------------------------------------------------- | ------------------ |
+| Missing or invalid token | `401`, `WWW-Authenticate: Bearer realm="gorush", error="invalid_token"`                         | `Unauthenticated`  |
 | Valid token, no scope    | `403`, `WWW-Authenticate: Bearer realm="gorush", error="insufficient_scope", scope="push:send"` | `PermissionDenied` |
-| Issuer keys unavailable  | `503`, retry later                                                  | `Unavailable`      |
+| Issuer keys unavailable  | `503`, retry later                                                                              | `Unavailable`      |
 
 See [docs/oauth.md](oauth.md) for the full guide: every option and
 environment variable, an end-to-end quick start (using Signet as the example

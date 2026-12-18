@@ -22,19 +22,27 @@ This will automatically:
 ### Options
 
 ```bash
-# Install specific version (replace X.Y.Z with the desired version, e.g., 1.23.0)
-VERSION=X.Y.Z curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | bash
+# Install a specific version (replace X.Y.Z with the desired version, e.g. 1.23.0)
+curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | VERSION=X.Y.Z bash
 
 # Custom install directory
-INSTALL_DIR=/usr/local/bin curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | INSTALL_DIR=/usr/local/bin bash
 
 # Skip SSL verification (not recommended)
-INSECURE=1 curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/appleboy/gorush/master/install.sh | INSECURE=1 bash
 ```
+
+Put the variables after the pipe, right before `bash`: they must reach the script, not `curl`.
 
 ## Manual Download
 
-Download from [releases page](https://github.com/appleboy/gorush/releases):
+Download the binary for your OS and architecture from the [releases page](https://github.com/appleboy/gorush/releases), make it executable, and put it on your `PATH`:
+
+```bash
+wget https://github.com/appleboy/gorush/releases/download/v1.23.0/gorush-1.23.0-linux-amd64 -O gorush
+chmod +x gorush
+sudo mv gorush /usr/local/bin/
+```
 
 ## Package Managers
 
@@ -63,15 +71,20 @@ go install github.com/appleboy/gorush@master
 git clone https://github.com/appleboy/gorush.git
 cd gorush
 make build
-# Binary will be in the root directory
+# The binary is written to release/gorush
 ```
 
 ## Docker
 
-```bash
-# Run directly
-docker run --rm -p 8088:8088 appleboy/gorush
+Android (FCM) is enabled by default, so mount a config file or pass FCM credentials; otherwise the container exits on startup.
 
-# With custom config
+```bash
+# With a custom config
 docker run --rm -p 8088:8088 -v $(pwd)/config.yml:/home/gorush/config.yml appleboy/gorush
+
+# With an FCM service account key only
+docker run --rm -p 8088:8088 \
+  -v $(pwd)/fcm-key.json:/home/gorush/fcm-key.json \
+  -e GOOGLE_APPLICATION_CREDENTIALS=/home/gorush/fcm-key.json \
+  appleboy/gorush
 ```
