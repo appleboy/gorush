@@ -69,27 +69,12 @@ curl -X POST \
 
 ## Features
 
-- Support [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging) using [go-fcm](https://github.com/appleboy/go-fcm) library for Android.
-- Support [HTTP/2](https://http2.github.io/) Apple Push Notification Service using [apns2](https://github.com/sideshow/apns2) library.
-- Support [HMS Push Service](https://developer.huawei.com/consumer/en/hms/huawei-pushkit) using [go-hms-push](https://github.com/msalihkarakasli/go-hms-push) library for Huawei Devices.
-- Support [YAML](https://github.com/go-yaml/yaml) configuration.
-- Support command line to send single Android or iOS notification.
-- Support Web API to send push notification.
-- Support [HTTP/2](https://http2.github.io/) or HTTP/1.1 protocol.
-- Support notification queue and multiple workers.
-- Support `/api/stat/app` show notification success and failure counts.
-- Support `/api/config` show your [YAML](https://en.wikipedia.org/wiki/YAML) config.
-- Support store app stat to memory, [Redis](http://redis.io/), [BoltDB](https://github.com/boltdb/bolt), [BuntDB](https://github.com/tidwall/buntdb), [LevelDB](https://github.com/syndtr/goleveldb) or [BadgerDB](https://github.com/dgraph-io/badger).
-- Support `p8`, `p12` or `pem` format of iOS certificate file.
-- Support `/sys/stats` show response time, status code count, etc.
-- Support for HTTP, HTTPS or SOCKS5 proxy.
-- Support retry send notification if server response is fail.
-- Support expose [prometheus](https://prometheus.io/) metrics.
-- Support install TLS certificates from [Let's Encrypt](https://letsencrypt.org/) automatically.
-- Support send notification through [RPC](https://en.wikipedia.org/wiki/Remote_procedure_call) protocol, we use [gRPC](https://grpc.io/) as default framework.
-- Support running in Docker, [Kubernetes](https://kubernetes.io/) or [AWS Lambda](https://aws.amazon.com/lambda) ([Native Support in Golang](https://aws.amazon.com/blogs/compute/announcing-go-support-for-aws-lambda/))
-- Support graceful shutdown that workers and queue have been sent to APNs/FCM before shutdown service.
-- Support different Queue as backend like [NSQ](https://nsq.io/), [NATS](https://nats.io/) or [Redis streams](https://redis.io/docs/manual/data-types/streams/), default engine is local [Channel](https://tour.golang.org/concurrency/2).
+- **Platforms**: iOS via HTTP/2 APNs ([apns2](https://github.com/sideshow/apns2), `p8` / `p12` / `pem` keys), Android via [FCM](https://firebase.google.com/docs/cloud-messaging) ([go-fcm](https://github.com/appleboy/go-fcm)), and Huawei via [HMS Push Kit](https://developer.huawei.com/consumer/en/hms/huawei-pushkit) ([go-hms-push](https://github.com/msalihkarakasli/go-hms-push)).
+- **Interfaces**: a [REST API](docs/api.md) over HTTP/2 or HTTP/1.1, a [gRPC service](docs/grpc.md), and a [command line](docs/cli.md) for one-off sends.
+- **Delivery**: a worker queue backed by a local channel, [NSQ](https://nsq.io/), [NATS](https://nats.io/) or [Redis streams](https://redis.io/docs/manual/data-types/streams/), plus retries on failure, HTTP/HTTPS/SOCKS5 proxy support, and a graceful shutdown that drains the queue first.
+- **Monitoring**: success and failure counts (`/api/stat/app`) stored in memory, [Redis](http://redis.io/), [BoltDB](https://github.com/boltdb/bolt), [BuntDB](https://github.com/tidwall/buntdb), [LevelDB](https://github.com/syndtr/goleveldb) or [BadgerDB](https://github.com/dgraph-io/badger); runtime stats (`/sys/stats`); and [Prometheus](https://prometheus.io/) metrics.
+- **Security**: [bearer-token or OAuth 2.0 authentication](docs/authentication.md), plus automatic TLS from [Let's Encrypt](https://letsencrypt.org/).
+- **Deployment**: one binary with [YAML configuration](docs/configuration.md) that runs on its own, in Docker, on [Kubernetes](https://kubernetes.io/), or on [AWS Lambda](https://aws.amazon.com/lambda) (see [Deployment](docs/deployment.md)).
 
 **Performance**: Average memory usage ~28MB. Supports high-throughput notification delivery with configurable workers and queue systems.
 
