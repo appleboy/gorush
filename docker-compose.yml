@@ -17,3 +17,7 @@ services:
       # in a .env file, e.g. GORUSH_API_AUTH_TOKENS=$(openssl rand -hex 32).
       # Empty disables auth (gorush logs a WARN at startup).
       - GORUSH_API_AUTH_TOKENS=${GORUSH_API_AUTH_TOKENS:-}
+      # Standard Webhooks signing secret for feedback webhook requests, e.g.
+      # GORUSH_CORE_FEEDBACK_SECRET="whsec_$(openssl rand -base64 32)".
+      # Empty sends unsigned feedback requests.
+      - GORUSH_CORE_FEEDBACK_SECRET=${GORUSH_CORE_FEEDBACK_SECRET:-}

@@ -65,6 +65,10 @@ func main() {
 		}
 	}
 
+	if err = notify.InitFeedbackClient(cfg); err != nil {
+		logx.LogError.Fatal(err)
+	}
+
 	g := graceful.NewManager(
 		graceful.WithLogger(logx.QueueLogger()),
 	)

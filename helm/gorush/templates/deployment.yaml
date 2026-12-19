@@ -67,6 +67,18 @@ spec:
                 key: tokens
                 {{- end }}
           {{- end }}
+          {{- if or .Values.feedback.existingSecret .Values.feedback.secret }}
+          - name: GORUSH_CORE_FEEDBACK_SECRET
+            valueFrom:
+              secretKeyRef:
+                {{- if .Values.feedback.existingSecret }}
+                name: {{ .Values.feedback.existingSecret }}
+                key: {{ .Values.feedback.existingSecretKey | default "secret" }}
+                {{- else }}
+                name: {{ .Chart.Name }}-feedback
+                key: secret
+                {{- end }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /

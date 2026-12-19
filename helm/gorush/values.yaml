@@ -56,6 +56,18 @@ auth:
   existingSecret: ""
   existingSecretKey: tokens
 
+# Optional Standard Webhooks signing for feedback webhook requests
+# (core.feedback_hook_url). When set, every feedback request carries
+# webhook-id, webhook-timestamp and webhook-signature headers.
+feedback:
+  # Signing secret stored in a Secret created by this chart.
+  # Format: "whsec_" + base64. Prefer passing it at install time, for example:
+  #   helm install gorush ./helm/gorush --set feedback.secret="whsec_$(openssl rand -base64 32)"
+  secret: ""
+  # Use an existing Secret instead of feedback.secret.
+  existingSecret: ""
+  existingSecretKey: secret
+
 redis:
   enabled: false
   host: redis
