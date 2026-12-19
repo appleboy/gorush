@@ -112,8 +112,8 @@ const testFeedbackSecret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 // previous client when the test ends.
 func useFeedbackSecret(t *testing.T, secret string) *config.ConfYaml {
 	t.Helper()
-	prev := feedbackClient
-	t.Cleanup(func() { feedbackClient = prev })
+	prev, prevSigned := feedbackClient, feedbackSigned
+	t.Cleanup(func() { feedbackClient, feedbackSigned = prev, prevSigned })
 
 	cfg, err := config.LoadConf()
 	require.NoError(t, err)
@@ -209,8 +209,8 @@ func TestFeedbackUnsignedWithoutSecret(t *testing.T) {
 }
 
 func TestInitFeedbackClientInvalidSecret(t *testing.T) {
-	prev := feedbackClient
-	t.Cleanup(func() { feedbackClient = prev })
+	prev, prevSigned := feedbackClient, feedbackSigned
+	t.Cleanup(func() { feedbackClient, feedbackSigned = prev, prevSigned })
 
 	cfg, err := config.LoadConf()
 	require.NoError(t, err)
@@ -221,4 +221,44 @@ func TestInitFeedbackClientInvalidSecret(t *testing.T) {
 	assert.Contains(t, err.Error(), "core.feedback_secret")
 	assert.NotContains(t, err.Error(), "not base64!")
 	assert.Same(t, prev, feedbackClient)
+}
+
+func TestFeedbackSignedIgnoresStaticWebhookIDHeader(t *testing.T) {
+	cfg := useFeedbackSecret(t, testFeedbackSecret)
+	srv, got := newFeedbackReceiver(t, testFeedbackSecret)
+
+	err := DispatchFeedback(
+		t.Context(),
+		logx.LogPushEntry{Token: "abc"},
+		srv.URL,
+		cfg.Core.FeedbackTimeout,
+		[]string{"Webhook-Id:static"},
+	)
+	require.NoError(t, err)
+	require.NoError(t, got.verifyErr)
+	assert.NotEqual(t, "static", got.header.Get("webhook-id"))
+	assert.True(t, strings.HasPrefix(got.header.Get("webhook-id"), "msg_"))
+}
+
+func TestInitFeedbackClientNoClientTimeout(t *testing.T) {
+	useFeedbackSecret(t, testFeedbackSecret)
+	assert.Zero(t, feedbackClient.Timeout)
+}
+
+func TestFeedbackNonPositiveTimeoutFallsBackToDefault(t *testing.T) {
+	useFeedbackSecret(t, "")
+	srv, got := newFeedbackReceiver(t, "")
+
+	for _, timeout := range []int64{0, -1} {
+		got.header = nil
+		err := DispatchFeedback(
+			t.Context(),
+			logx.LogPushEntry{Token: "abc"},
+			srv.URL,
+			timeout,
+			nil,
+		)
+		require.NoError(t, err, "timeout=%d", timeout)
+		require.NotNil(t, got.header, "timeout=%d: request not delivered", timeout)
+	}
 }

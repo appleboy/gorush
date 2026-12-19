@@ -433,6 +433,43 @@ core:
 +   - x-gorush-token:4e989115e09680f44a645519fed6a976
 ```
 
+Or switch to **sync** mode by setting `sync: true`. gorush then waits for the pushes to finish and returns the failures in `logs`. Sync mode only works with the `local` queue engine.
+
+```diff
+core:
+  port: "8088" # ignore this port number if auto_tls is enabled (listen 443).
+  worker_num: 0 # default worker number is runtime.NumCPU()
+  queue_num: 0 # default queue number is 8192
+  max_notification: 100
+- sync: false
++ sync: true
+```
+
+Failure log format:
+
+```json
+{
+  "counts": 60,
+  "logs": [
+    {
+      "type": "failed-push",
+      "platform": "android",
+      "token": "*******",
+      "message": "Hello World Android!",
+      "error": "InvalidRegistration"
+    },
+    {
+      "type": "failed-push",
+      "platform": "ios",
+      "token": "*****",
+      "message": "Hello World iOS!",
+      "error": "Post https://api.push.apple.com/3/device/bbbbb: remote error: tls: revoked certificate"
+    }
+  ],
+  "success": "ok"
+}
+```
+
 ### Signed feedback webhooks
 
 A static `feedback_header` never changes, so anyone who sees it once can replay it, and it does not tie the body to the sender. To let your receiver verify each request, set `feedback_secret` (or `GORUSH_CORE_FEEDBACK_SECRET`). Gorush then signs every feedback request per the [Standard Webhooks](https://www.standardwebhooks.com/) spec:
@@ -491,40 +528,3 @@ func feedbackHandler(w http.ResponseWriter, r *http.Request) {
 ```
 
 For other languages, use the official [Standard Webhooks libraries](https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries) (Python, JavaScript/TypeScript, Java, Ruby, PHP, Rust, C#, and more) with the same secret.
-
-Or switch to **sync** mode by setting `sync: true`. gorush then waits for the pushes to finish and returns the failures in `logs`. Sync mode only works with the `local` queue engine.
-
-```diff
-core:
-  port: "8088" # ignore this port number if auto_tls is enabled (listen 443).
-  worker_num: 0 # default worker number is runtime.NumCPU()
-  queue_num: 0 # default queue number is 8192
-  max_notification: 100
-- sync: false
-+ sync: true
-```
-
-Failure log format:
-
-```json
-{
-  "counts": 60,
-  "logs": [
-    {
-      "type": "failed-push",
-      "platform": "android",
-      "token": "*******",
-      "message": "Hello World Android!",
-      "error": "InvalidRegistration"
-    },
-    {
-      "type": "failed-push",
-      "platform": "ios",
-      "token": "*****",
-      "message": "Hello World iOS!",
-      "error": "Post https://api.push.apple.com/3/device/bbbbb: remote error: tls: revoked certificate"
-    }
-  ],
-  "success": "ok"
-}
-```
