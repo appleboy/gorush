@@ -14,6 +14,11 @@ core:
   feedback_timeout: 10 # default is 10 second
   feedback_header:
     - x-gorush-token:4e989115e09680f44a645519fed6a976
+  # Optional Standard Webhooks signing secret (https://www.standardwebhooks.com/).
+  # When set, every feedback request carries webhook-id, webhook-timestamp and
+  # webhook-signature headers. Format: "whsec_" + base64, e.g.
+  # echo "whsec_$(openssl rand -base64 32)". Env: GORUSH_CORE_FEEDBACK_SECRET
+  feedback_secret: ""
   mode: "release"
   ssl: false
   cert_path: "cert.pem"

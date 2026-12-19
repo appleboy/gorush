@@ -66,3 +66,14 @@ spec:
                   name: gorush-auth
                   key: tokens
                   optional: true
+            # Standard Webhooks signing secret for feedback webhook requests.
+            # Create the Secret with:
+            #   kubectl -n gorush create secret generic gorush-feedback \
+            #     --from-literal=secret="whsec_$(openssl rand -base64 32)"
+            # optional: true sends unsigned feedback requests when the Secret is missing.
+            - name: GORUSH_CORE_FEEDBACK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: gorush-feedback
+                  key: secret
+                  optional: true

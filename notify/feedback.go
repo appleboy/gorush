@@ -4,12 +4,45 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/appleboy/gorush/config"
 	"github.com/appleboy/gorush/logx"
+
+	"github.com/appleboy/go-httpclient"
 )
+
+// InitFeedbackClient configures the HTTP client used by DispatchFeedback.
+//
+// When cfg.Core.FeedbackSecret is set, every feedback request is signed per the
+// Standard Webhooks spec (https://www.standardwebhooks.com/) with the
+// webhook-id, webhook-timestamp and webhook-signature headers. The secret must
+// be base64, optionally prefixed with "whsec_". When the secret is empty, a
+// plain client is used and requests are unchanged.
+func InitFeedbackClient(cfg *config.ConfYaml) error {
+	if cfg.Core.FeedbackSecret == "" {
+		feedbackClient = &http.Client{Transport: transport}
+		return nil
+	}
+
+	client, err := httpclient.NewAuthClient(
+		httpclient.AuthModeStandardWebhooks,
+		cfg.Core.FeedbackSecret,
+		httpclient.WithTransport(transport),
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"invalid core.feedback_secret (expected base64, optionally prefixed with \"whsec_\"): %w",
+			err,
+		)
+	}
+
+	feedbackClient = client
+	return nil
+}
 
 // extractHeaders converts a slice of strings to a map of strings.
 func extractHeaders(headers []string) map[string]string {
@@ -64,7 +97,8 @@ func DispatchFeedback(
 
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 
-	feedbackClient.Timeout = time.Duration(timeout) * time.Second
+	// The context timeout above bounds the request; feedbackClient is shared
+	// across workers and must not be mutated here.
 	resp, err := feedbackClient.Do(req)
 
 	if resp != nil {

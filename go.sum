@@ -56,6 +56,8 @@ github.com/appleboy/go-fcm v1.2.12 h1:wpT7rRaKud2NOi7M9TMkEQrKSJ79iiK3HJXrQbxs9l
 github.com/appleboy/go-fcm v1.2.12/go.mod h1:Nm8uvIDGzg671iXyZpcq08Wvoa3UKfAMLlMQIz02Fyg=
 github.com/appleboy/go-hms-push v1.0.1 h1:55v173UvjgZgmaj/D+X+y82WLuA+xl4SYHCF8Zb5WtM=
 github.com/appleboy/go-hms-push v1.0.1/go.mod h1:JZzS7XUOFTUV8y+MAnDjOIv0LCZmLmVpJj//Q9t0XBw=
+github.com/appleboy/go-httpclient v0.12.0 h1:skjGl0RDyiGELKaHZ6uZoKAEbjrLILHgpT+BiL0kU1s=
+github.com/appleboy/go-httpclient v0.12.0/go.mod h1:9jr7WJN3qyQ1kROEfKj2+JtXs+mrCAitoD4wYAxPmr0=
 github.com/appleboy/gofight/v2 v2.2.1 h1:OOJrZ71tdOFDzyyBvP+h047w0EJHktqTo4mEOTDrKy0=
 github.com/appleboy/gofight/v2 v2.2.1/go.mod h1:dOz1A3YtfciapH897IQOAR6JfTFm0nwJctaDuJZiijY=
 github.com/appleboy/graceful v1.3.0 h1:IU5In15N4z0qkTAVnuKH/KZv3iat5lsS1pbTsDB1LzU=

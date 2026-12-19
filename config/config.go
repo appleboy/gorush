@@ -54,6 +54,7 @@ type SectionCore struct {
 	FeedbackURL     string   `yaml:"feedback_hook_url"`
 	FeedbackTimeout int64    `yaml:"feedback_timeout"`
 	FeedbackHeader  []string `yaml:"feedback_header"`
+	FeedbackSecret  string   `yaml:"feedback_secret"`
 }
 
 // SectionAutoTLS support Let's Encrypt setting.
@@ -244,6 +245,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("core.sync", false)
 	v.SetDefault("core.feedback_hook_url", "")
 	v.SetDefault("core.feedback_timeout", 10)
+	v.SetDefault("core.feedback_secret", "")
 	v.SetDefault("core.mode", "release")
 	v.SetDefault("core.ssl", false)
 	v.SetDefault("core.cert_path", "cert.pem")
@@ -600,6 +602,7 @@ func (c *ConfYaml) SanitizedCopy() *ConfYaml {
 	sanitized.Core.KeyPath = redact(c.Core.KeyPath)
 	sanitized.Core.FeedbackURL = redact(c.Core.FeedbackURL)
 	sanitized.Core.FeedbackHeader = redactSlice(c.Core.FeedbackHeader)
+	sanitized.Core.FeedbackSecret = redact(c.Core.FeedbackSecret)
 
 	// API auth
 	sanitized.API.Auth.Tokens = redactSlice(c.API.Auth.Tokens)

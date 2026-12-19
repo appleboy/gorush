@@ -50,14 +50,15 @@ When you load the key with `key_base64` instead of `key_path`, also set `key_typ
 
 Every option can be set with an environment variable: add the `GORUSH_` prefix, upper-case the key, and replace `.` with `_`. Environment variables override the YAML file.
 
-| YAML key           | Environment variable      |
-| ------------------ | ------------------------- |
-| `core.port`        | `GORUSH_CORE_PORT`        |
-| `core.worker_num`  | `GORUSH_CORE_WORKER_NUM`  |
-| `android.key_path` | `GORUSH_ANDROID_KEY_PATH` |
-| `ios.enabled`      | `GORUSH_IOS_ENABLED`      |
-| `queue.engine`     | `GORUSH_QUEUE_ENGINE`     |
-| `api.auth.tokens`  | `GORUSH_API_AUTH_TOKENS`  |
+| YAML key               | Environment variable          |
+| ---------------------- | ----------------------------- |
+| `core.port`            | `GORUSH_CORE_PORT`            |
+| `core.worker_num`      | `GORUSH_CORE_WORKER_NUM`      |
+| `core.feedback_secret` | `GORUSH_CORE_FEEDBACK_SECRET` |
+| `android.key_path`     | `GORUSH_ANDROID_KEY_PATH`     |
+| `ios.enabled`          | `GORUSH_IOS_ENABLED`          |
+| `queue.engine`         | `GORUSH_QUEUE_ENGINE`         |
+| `api.auth.tokens`      | `GORUSH_API_AUTH_TOKENS`      |
 
 List values such as `api.auth.tokens` are space-separated. For FCM you can also set `GOOGLE_APPLICATION_CREDENTIALS` to the path of the service account key.
 
@@ -79,6 +80,7 @@ core:
   feedback_hook_url: ""
   feedback_timeout: 10
   feedback_header:
+  feedback_secret: "" # optional Standard Webhooks signing secret ("whsec_" + base64), see docs/api.md
   mode: "release"
   ssl: false
   cert_path: "cert.pem"

@@ -16,6 +16,7 @@ Back to [README](../README.md).
 - [Android notification payload](#android-notification-payload)
 - [Huawei fields](#huawei-fields)
 - [Response body](#response-body)
+  - [Signed feedback webhooks](#signed-feedback-webhooks)
 
 ## Endpoints
 
@@ -431,6 +432,65 @@ core:
 + feedback_header:
 +   - x-gorush-token:4e989115e09680f44a645519fed6a976
 ```
+
+### Signed feedback webhooks
+
+A static `feedback_header` never changes, so anyone who sees it once can replay it, and it does not tie the body to the sender. To let your receiver verify each request, set `feedback_secret` (or `GORUSH_CORE_FEEDBACK_SECRET`). Gorush then signs every feedback request per the [Standard Webhooks](https://www.standardwebhooks.com/) spec:
+
+```diff
+core:
+  feedback_hook_url: "https://example.com/api/hook"
++ feedback_secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+```
+
+The secret must be base64, optionally prefixed with `whsec_`. Generate one with:
+
+```bash
+echo "whsec_$(openssl rand -base64 32)"
+```
+
+Gorush refuses to start if the secret is not valid base64. The secret is shown as `[REDACTED]` in `/api/config`. Leave it empty to send unsigned requests, exactly as before.
+
+Each signed request carries three headers:
+
+| Header              | Value                                                                    |
+| ------------------- | ------------------------------------------------------------------------ |
+| `webhook-id`        | Unique message ID (`msg_<uuid>`); use it to drop duplicates               |
+| `webhook-timestamp` | Unix timestamp (seconds) when the request was signed                     |
+| `webhook-signature` | `v1,` + base64(HMAC-SHA256(key, `<webhook-id>.<webhook-timestamp>.<body>`)) |
+
+`key` is the base64-decoded secret (without the `whsec_` prefix). On the receiver:
+
+- Verify against the **raw** request body, not re-serialized JSON.
+- Reject timestamps more than 5 minutes from your clock (both directions).
+- Compare signatures in constant time.
+- Dedupe on `webhook-id` to drop replays inside the 5-minute window.
+
+Go receiver example using [`go-httpclient`](https://github.com/appleboy/go-httpclient):
+
+```go
+import "github.com/appleboy/go-httpclient"
+
+var auth = httpclient.NewAuthConfig(
+    httpclient.AuthModeStandardWebhooks,
+    os.Getenv("GORUSH_FEEDBACK_SECRET"), // same value as core.feedback_secret
+)
+
+func feedbackHandler(w http.ResponseWriter, r *http.Request) {
+    // Checks the signature against the raw body and the 5-minute window.
+    if err := auth.Verify(r); err != nil {
+        http.Error(w, "invalid signature", http.StatusUnauthorized)
+        return
+    }
+    // Body is still readable after Verify.
+    body, _ := io.ReadAll(r.Body)
+    // ... dedupe on r.Header.Get("webhook-id"), then handle body
+    _ = body
+    w.WriteHeader(http.StatusOK)
+}
+```
+
+For other languages, use the official [Standard Webhooks libraries](https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries) (Python, JavaScript/TypeScript, Java, Ruby, PHP, Rust, C#, and more) with the same secret.
 
 Or switch to **sync** mode by setting `sync: true`. gorush then waits for the pushes to finish and returns the failures in `logs`. Sync mode only works with the `local` queue engine.
 
