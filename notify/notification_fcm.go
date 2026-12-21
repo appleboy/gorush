@@ -131,13 +131,20 @@ func setupFCMSound(req *PushNotification) {
 		return
 	}
 	setAPNSSound(req, sound)
-	if req.Android == nil {
+	// Fill android.notification.sound from the top-level sound, but never
+	// override a sound set explicitly in the android block.
+	switch {
+	case req.Android == nil:
 		req.Android = &messaging.AndroidConfig{
 			Priority: req.Priority,
 			Notification: &messaging.AndroidNotification{
 				Sound: sound,
 			},
 		}
+	case req.Android.Notification == nil:
+		req.Android.Notification = &messaging.AndroidNotification{Sound: sound}
+	case req.Android.Notification.Sound == "":
+		req.Android.Notification.Sound = sound
 	}
 }
 

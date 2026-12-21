@@ -64,6 +64,35 @@ Android display options go in `android.notification` (the FCM [AndroidNotificati
 }
 ```
 
+## Custom Sound
+
+On Android 8.0 (API 26) and later, the **notification channel** decides the sound, not the message. FCM ignores `sound` on these devices. To play a custom sound:
+
+1. Add the sound file to the app as `res/raw/alert.mp3` (Flutter: `android/app/src/main/res/raw/`). Release builds may strip unused resources, so keep it with a `res/raw/keep.xml` (`tools:keep="@raw/alert"`).
+2. In the app, create a channel that uses that sound before the first notification arrives. Flutter: `flutter_local_notifications` with `AndroidNotificationChannel(..., sound: RawResourceAndroidNotificationSound('alert'))`. Android only lets you set a channel's sound when you create it. To change the sound, create a channel with a new ID, or uninstall the app.
+3. Send the channel ID in `android.notification.channel_id`. Also set `sound` (file name without extension) for devices older than Android 8.0.
+
+```json
+{
+  "notifications": [
+    {
+      "fids": ["fid_a", "fid_b"],
+      "platform": 2,
+      "message": "Hello World Android!",
+      "title": "You've got a message",
+      "sound": "alert",
+      "android": {
+        "notification": {
+          "channel_id": "alerts"
+        }
+      }
+    }
+  ]
+}
+```
+
+The top-level `sound` fills in `android.notification.sound` unless you set that field yourself. Android only shows the notification (and plays the sound) when the app is in the background. When the app is in the foreground, FCM hands the message to the app instead, and the app must show it itself (Flutter: `FirebaseMessaging.onMessage` plus `flutter_local_notifications`).
+
 ## Custom Data
 
 Send your own key/value pairs to the app with the `data` field.
