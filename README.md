@@ -88,20 +88,21 @@ REST requests are enqueued (local channel, NSQ, NATS, or Redis) and consumed by 
 
 ## Documentation
 
-| Topic                                        | What's inside                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------ |
-| [Installation](docs/installation.md)         | Install script, binaries, Homebrew, `go install`, source, Docker   |
-| [Configuration](docs/configuration.md)       | Basic and full YAML configuration                                  |
-| [Command Line Usage](docs/cli.md)            | Starting the server, sending from the CLI, all CLI options         |
-| [Web API](docs/api.md)                       | Endpoints, examples, statistics, request parameters, response body |
-| [iOS Example](docs/platforms/ios.md)         | APNS request examples                                              |
-| [Android Example](docs/platforms/android.md) | FCM request examples, FID targeting, migrating to `fids`           |
-| [Huawei Example](docs/platforms/huawei.md)   | HMS request examples                                               |
-| [gRPC Service](docs/grpc.md)                 | Enabling gRPC and a Go client example                              |
-| [API Authentication](docs/authentication.md) | Static bearer tokens, Prometheus scraping, OAuth 2.0 summary       |
-| [OAuth 2.0 Guide](docs/oauth.md)             | Full JWT access token guide with IdP examples                      |
-| [Deployment](docs/deployment.md)             | Docker, Docker Compose, Kubernetes, Helm, AWS Lambda, Netlify      |
-| [FAQ](docs/faq.md)                           | Common issues, performance tips, security best practices           |
+| Topic                                         | What's inside                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| [Installation](docs/installation.md)          | Install script, binaries, Homebrew, `go install`, source, Docker   |
+| [Configuration](docs/configuration.md)        | Basic and full YAML configuration                                  |
+| [Command Line Usage](docs/cli.md)             | Starting the server, sending from the CLI, all CLI options         |
+| [Web API](docs/api.md)                        | Endpoints, examples, statistics, request parameters, response body |
+| [iOS Example](docs/platforms/ios.md)          | APNS request examples                                              |
+| [Android Example](docs/platforms/android.md)  | FCM request examples, FID targeting, migrating to `fids`           |
+| [Huawei Example](docs/platforms/huawei.md)    | HMS request examples                                               |
+| [gRPC Service](docs/grpc.md)                  | Enabling gRPC and a Go client example                              |
+| [API Authentication](docs/authentication.md)  | Static bearer tokens, Prometheus scraping, OAuth 2.0 summary       |
+| [OAuth 2.0 Guide](docs/oauth.md)              | Full JWT access token guide with IdP examples                      |
+| [OAuth Provider Guides](docs/oauth/README.md) | Step-by-step IdP guides (Ory Hydra) and caller code examples       |
+| [Deployment](docs/deployment.md)              | Docker, Docker Compose, Kubernetes, Helm, AWS Lambda, Netlify      |
+| [FAQ](docs/faq.md)                            | Common issues, performance tips, security best practices           |
 
 ## License
 

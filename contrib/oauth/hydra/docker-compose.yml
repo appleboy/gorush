@@ -1,0 +1,99 @@
+# Ory Hydra + gorush OAuth 2.0 development stack.
+# Step-by-step guide: docs/oauth/hydra.md
+#
+# DEVELOPMENT ONLY: Hydra runs with --dev (plain HTTP) and the PostgreSQL
+# password is fixed. See the production checklist in docs/oauth/hydra.md
+# (Step 9) before you deploy anything based on this file.
+#
+#   cp .env.example .env
+#   docker-compose up -d
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hydra
+      POSTGRES_PASSWORD: hydra-dev-only # dev only; use a secret in production
+      POSTGRES_DB: hydra
+    volumes:
+      - hydra-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hydra", "-d", "hydra"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Creates or upgrades Hydra's tables, then exits.
+  hydra-migrate:
+    image: oryd/hydra:v26.2.0
+    command: migrate sql -e --yes
+    environment:
+      DSN: postgres://hydra:hydra-dev-only@postgres:5432/hydra?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  hydra:
+    image: oryd/hydra:v26.2.0
+    # --dev allows plain HTTP. Never use it in production.
+    command: serve all --dev
+    restart: unless-stopped
+    environment:
+      DSN: postgres://hydra:hydra-dev-only@postgres:5432/hydra?sslmode=disable
+      # Encrypts the signing keys stored in PostgreSQL. Keep it stable:
+      # changing it makes the stored keys unreadable.
+      SECRETS_SYSTEM: ${SECRETS_SYSTEM:?set SECRETS_SYSTEM in .env}
+      # The token "iss". gorush reaches Hydra as http://hydra:4444 on the
+      # compose network, so this must be exactly the value gorush uses as
+      # its issuer. Callers on the host still use localhost:4444.
+      URLS_SELF_ISSUER: http://hydra:4444
+      # JWT access tokens (default: opaque) ...
+      STRATEGIES_ACCESS_TOKEN: jwt
+      # ... with scopes as a space-separated "scope" string (default: "scp" array).
+      STRATEGIES_JWT_SCOPE_CLAIM: string
+    ports:
+      - "4444:4444" # public: discovery, JWKS, token endpoint
+      # 4445 (admin API) is not published; use `docker-compose exec hydra hydra ...`.
+    depends_on:
+      hydra-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4444/health/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  gorush:
+    # TODO(release): OAuth is only in appleboy/gorush:latest. Pin the first
+    # tagged release that includes OAuth here and in .env.example.
+    image: ${GORUSH_IMAGE:-appleboy/gorush:latest}
+    restart: unless-stopped
+    ports:
+      - "8088:8088" # HTTP API
+      - "9000:9000" # gRPC
+    environment:
+      GORUSH_GRPC_ENABLED: "true"
+      GORUSH_GRPC_PORT: "9000"
+      # Placeholder platform so gorush starts without push credentials.
+      # Replace with your real ios/android/huawei settings.
+      GORUSH_ANDROID_ENABLED: "false"
+      GORUSH_HUAWEI_ENABLED: "true"
+      GORUSH_HUAWEI_APPID: placeholder
+      GORUSH_HUAWEI_APPSECRET: placeholder
+      # Static tokens keep working next to OAuth (checked first).
+      GORUSH_API_AUTH_TOKENS: ${GORUSH_STATIC_TOKEN:-}
+      GORUSH_API_AUTH_OAUTH_ENABLED: "true"
+      GORUSH_API_AUTH_OAUTH_ISSUER: http://hydra:4444
+      GORUSH_API_AUTH_OAUTH_AUDIENCE: https://gorush.local
+      # Space-separated client IDs; empty allows any client Hydra issued a token to.
+      GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS: ${GORUSH_ALLOWED_CLIENT_IDS:-}
+      GORUSH_API_AUTH_OAUTH_SCOPES_PUSH: push:send
+      GORUSH_API_AUTH_OAUTH_SCOPES_READ: stats:read
+    depends_on:
+      hydra:
+        condition: service_healthy
+
+volumes:
+  hydra-postgres:
