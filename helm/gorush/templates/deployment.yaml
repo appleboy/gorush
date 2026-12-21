@@ -1,12 +1,14 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Chart.Name }}
+  name: {{ include "gorush.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "gorush.labels" . | nindent 4 }}
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "gorush.selectorLabels" . | nindent 6 }}
@@ -46,14 +48,26 @@ spec:
           - name: GORUSH_STAT_ENGINE
             valueFrom:
               configMapKeyRef:
-                name: {{ .Chart.Name }}-config
+                name: {{ include "gorush.fullname" . }}-config
                 key: stat.engine
-          {{- if .Values.redis.enabled }} 
+          {{- if .Values.redis.enabled }}
           - name: GORUSH_STAT_REDIS_ADDR
             valueFrom:
               configMapKeyRef:
-                name: {{ .Chart.Name }}-config
+                name: {{ include "gorush.fullname" . }}-config
                 key: stat.redis.host
+          {{- if or .Values.redis.existingSecret .Values.redis.password }}
+          - name: GORUSH_STAT_REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                {{- if .Values.redis.existingSecret }}
+                name: {{ .Values.redis.existingSecret }}
+                key: {{ .Values.redis.existingSecretKey | default "password" }}
+                {{- else }}
+                name: {{ include "gorush.fullname" . }}-redis
+                key: password
+                {{- end }}
+          {{- end }}
           {{- end }}
           {{- if or .Values.auth.existingSecret .Values.auth.tokens }}
           - name: GORUSH_API_AUTH_TOKENS
@@ -63,7 +77,7 @@ spec:
                 name: {{ .Values.auth.existingSecret }}
                 key: {{ .Values.auth.existingSecretKey | default "tokens" }}
                 {{- else }}
-                name: {{ .Chart.Name }}-auth
+                name: {{ include "gorush.fullname" . }}-auth
                 key: tokens
                 {{- end }}
           {{- end }}
@@ -75,7 +89,7 @@ spec:
                 name: {{ .Values.feedback.existingSecret }}
                 key: {{ .Values.feedback.existingSecretKey | default "secret" }}
                 {{- else }}
-                name: {{ .Chart.Name }}-feedback
+                name: {{ include "gorush.fullname" . }}-feedback
                 key: secret
                 {{- end }}
           {{- end }}
