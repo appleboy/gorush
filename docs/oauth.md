@@ -2,14 +2,13 @@
 
 gorush can accept OAuth 2.0 JWT access tokens from your identity provider (IdP)
 on its HTTP API and gRPC `Send` call. This guide covers how it works, every
-option, an end-to-end quick start (using
-[Ory Hydra](https://github.com/ory/hydra) as the example IdP), examples for
-other IdPs, migration from static tokens, and troubleshooting.
+option, links to step-by-step provider guides, notes for other IdPs,
+migration from static tokens, and troubleshooting.
 
 - [1. Overview](#1-overview)
 - [2. Concepts](#2-concepts)
 - [3. Configuration reference](#3-configuration-reference)
-- [4. Quick start (Ory Hydra example)](#4-quick-start-ory-hydra-example)
+- [4. Provider guides](#4-provider-guides)
 - [5. Other IdPs](#5-other-idps)
 - [6. Migration from static tokens](#6-migration-from-static-tokens)
 - [7. Deployment snippets](#7-deployment-snippets)
@@ -173,219 +172,37 @@ gorush refuses to start, with an error naming the option, when:
 `/api/config` shows the `oauth` section as configured (it holds no secrets).
 Static `tokens` stay `[REDACTED]`.
 
-## 4. Quick start (Ory Hydra example)
+## 4. Provider guides
 
-This walks through a complete setup with [Ory Hydra](https://github.com/ory/hydra)
-as the IdP; it is the flow verified end to end (Hydra `v25.4.0`). Any OIDC
-provider works the same way on the gorush side (see
-[section 5](#5-other-idps)). This runs Hydra and gorush on one machine. Hydra
-listens on `4444` (public) and `4445` (admin), gorush on `8088` (HTTP) and
-`9000` (gRPC). You need Docker, `openssl`, `curl`, `jq` and (for the gRPC step)
-[`grpcurl`](https://github.com/fullstorydev/grpcurl).
+> The Ory Hydra quick start moved to [docs/oauth/hydra.md](oauth/hydra.md).
 
-### 4.1 Run Hydra with JWT access tokens
+Step-by-step guides for specific IdPs live in [docs/oauth/](oauth/README.md).
+Each one goes from an empty machine to a caller service that sends pushes,
+with a production checklist and IdP-specific troubleshooting.
 
-By default Hydra issues opaque access tokens and puts scopes in an `scp` array.
-gorush needs JWTs with a space-separated `scope` string, so set both
-strategies:
+| Provider  | Guide                                 | Verified with |
+| --------- | ------------------------------------- | ------------- |
+| Ory Hydra | [docs/oauth/hydra.md](oauth/hydra.md) | `v25.4.0`     |
 
-```bash
-docker run -d --name hydra -p 4444:4444 -p 4445:4445 \
-  -e DSN=memory \
-  -e SECRETS_SYSTEM=$(openssl rand -hex 16) \
-  -e URLS_SELF_ISSUER=http://localhost:4444 \
-  -e STRATEGIES_ACCESS_TOKEN=jwt \
-  -e STRATEGIES_JWT_SCOPE_CLAIM=string \
-  oryd/hydra:v25.4.0 serve all --dev
-```
+<!-- TODO(release): the guides use appleboy/gorush:latest; pin the first tagged release that includes OAuth. -->
+OAuth requires `appleboy/gorush:latest` until the first tagged release with
+OAuth; then pin that tag.
 
-- `URLS_SELF_ISSUER` becomes the token `iss`, and so gorush's `issuer`.
-- `STRATEGIES_ACCESS_TOKEN=jwt` makes access tokens RS256-signed JWTs whose
-  keys Hydra publishes at `/.well-known/jwks.json`.
-- `STRATEGIES_JWT_SCOPE_CLAIM=string` writes scopes to `scope` instead of
-  `scp`. Without it every scope check fails with `403`.
-- `DSN=memory` and `--dev` (plain HTTP) are for a laptop only. In production
-  use PostgreSQL or MySQL, a fixed `SECRETS_SYSTEM`, and TLS.
+The shape is always the same, whatever the IdP:
 
-Hydra is ready when this returns JSON with `"issuer": "http://localhost:4444"`
-and `"id_token_signing_alg_values_supported": ["RS256"]`:
-
-```bash
-curl -s http://localhost:4444/.well-known/openid-configuration | jq '{issuer,jwks_uri,id_token_signing_alg_values_supported}'
-```
-
-### 4.2 Create a client for the caller
-
-Create a client through Hydra's admin API (the `hydra` CLI ships in the
-image):
-
-```bash
-docker exec hydra hydra create oauth2-client --endpoint http://localhost:4445 \
-  --name gorush-caller --grant-type client_credentials \
-  --scope push:send --scope stats:read \
-  --audience https://gorush.local \
-  --token-endpoint-auth-method client_secret_post \
-  --format json > client.json
-CID=$(jq -r .client_id client.json)
-CSECRET=$(jq -r .client_secret client.json)
-```
-
-`--audience` is an allowlist: Hydra rejects a token request for any other
-audience with `invalid_request` ("has not been whitelisted"). Enter it exactly
-(no trailing slash). The client secret is only shown in this output, so keep
-`client.json` until you've copied it.
-
-### 4.3 Configure and start gorush
-
-Save as `/tmp/gorush-oauth.yml`, replacing `<client id>` with `$CID`:
-
-```yaml
-core:
-  port: "8088"
-grpc:
-  enabled: true
-  port: "9000"
-android:
-  enabled: false
-# Placeholder platform so gorush starts on a laptop without push credentials.
-# Use your real ios/android/huawei settings instead.
-huawei:
-  enabled: true
-  appsecret: "placeholder"
-  appid: "placeholder"
-api:
-  auth:
-    tokens: ["legacy-static"]
-    oauth:
-      enabled: true
-      issuer: "http://localhost:4444"
-      audience: "https://gorush.local"
-      allowed_client_ids: ["<client id>"]
-      scopes: { push: "push:send", read: "stats:read" }
-```
-
-```bash
-gorush -c /tmp/gorush-oauth.yml
-```
-
-gorush is ready when the log shows `HTTPD server is running on 8088 port.`
-
-There is no `required_claims` here, so gorush logs a `WARN` at startup. Hydra
-access tokens carry no claim that marks them as access tokens, but in this
-setup that is safe: Hydra's refresh tokens are opaque, not JWTs, and its ID
-tokens carry the client ID as `aud`, so they fail gorush's audience check.
-`allowed_client_ids` additionally limits access to this one client.
-
-The same `api.auth` settings as environment variables (with the `api:` block
-removed from the YAML file):
-
-```bash
-GORUSH_API_AUTH_TOKENS="legacy-static" \
-GORUSH_API_AUTH_OAUTH_ENABLED=true \
-GORUSH_API_AUTH_OAUTH_ISSUER=http://localhost:4444 \
-GORUSH_API_AUTH_OAUTH_AUDIENCE=https://gorush.local \
-GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS="$CID" \
-GORUSH_API_AUTH_OAUTH_SCOPES_PUSH=push:send \
-GORUSH_API_AUTH_OAUTH_SCOPES_READ=stats:read \
-gorush -c /tmp/gorush-oauth.yml
-```
-
-### 4.4 Get a token
-
-The `audience` parameter becomes the token's `aud`:
-
-```bash
-tok() { curl -s -X POST http://localhost:4444/oauth2/token \
-    -d grant_type=client_credentials -d client_id=$CID -d client_secret=$CSECRET \
-    -d audience=https://gorush.local -d scope="$1" | jq -r .access_token; }
-PUSH_TOKEN=$(tok "push:send"); READ_TOKEN=$(tok "stats:read")
-```
-
-Decode the payload to check `iss`, `aud`, `scope` and `client_id`:
-
-```bash
-echo "$PUSH_TOKEN" | jq -R 'split(".")[1] | @base64d | fromjson'
-```
-
-```json
-{
-  "aud": ["https://gorush.local"],
-  "client_id": "4008285c-e75c-4263-b5f7-02ec7a81e0e3",
-  "exp": 1797588265,
-  "ext": {},
-  "iat": 1797584666,
-  "iss": "http://localhost:4444",
-  "jti": "134567b6-f859-4af0-bce7-f4c23a45c3f4",
-  "nbf": 1797584666,
-  "scope": "push:send",
-  "sub": "4008285c-e75c-4263-b5f7-02ec7a81e0e3"
-}
-```
-
-A token requested without `audience` has an empty `aud`, and gorush rejects it
-with `401`.
-
-### 4.5 Call gorush
-
-Send a push with the push token:
-
-```bash
-curl -i -X POST localhost:8088/api/push -H "Authorization: Bearer $PUSH_TOKEN" -H 'Content-Type: application/json' -d '{"notifications":[{"tokens":["x"],"platform":2,"message":"hi"}]}'
-```
-
-```text
-HTTP/1.1 200 OK
-
-{"counts":0,"logs":[],"success":"ok"}
-```
-
-(`counts` is 0 here because Android is disabled in the example config.)
-
-Read stats with the read token, and with the static token:
-
-```bash
-curl -i localhost:8088/api/stat/app -H "Authorization: Bearer $READ_TOKEN"
-curl -i localhost:8088/api/stat/app -H "Authorization: Bearer legacy-static"
-```
-
-Both return `200`. The push token can't read stats:
-
-```bash
-curl -i localhost:8088/api/stat/app -H "Authorization: Bearer $PUSH_TOKEN"
-```
-
-```text
-HTTP/1.1 403 Forbidden
-Www-Authenticate: Bearer realm="gorush", error="insufficient_scope", scope="stats:read"
-
-{"code":403,"message":"Forbidden: token lacks required scope stats:read."}
-```
-
-gRPC `Send` takes the token in the `authorization` metadata:
-
-```bash
-grpcurl -plaintext -H "authorization: Bearer $PUSH_TOKEN" -d '{"platform":2,"tokens":["x"],"message":"hi"}' localhost:9000 proto.Gorush/Send
-```
-
-```json
-{
-  "success": true,
-  "counts": 1
-}
-```
-
-With `$READ_TOKEN` the call fails with `PermissionDenied`, and with an invalid
-token with `Unauthenticated`. The health check needs no token:
-
-```bash
-grpcurl -plaintext -d '{}' localhost:9000 proto.Health/Check
-```
+1. Make the IdP issue JWT access tokens with a space-separated `scope` claim.
+2. Pick a stable audience for gorush and let each caller's client request it.
+3. Create one client-credentials client per caller service, with only the scopes it needs.
+4. Set gorush's `issuer`, `audience`, `scopes` and (if needed) `required_claims` and `allowed_client_ids` ([section 3](#3-configuration-reference)).
+5. Callers fetch, cache and refresh tokens with the [client examples](oauth/client-examples.md).
 
 ## 5. Other IdPs
 
 > These are configuration examples, **not tested in CI**. Check the claims of a
-> real token from your IdP (decode it as in [4.4](#44-get-a-token)) before
-> relying on them.
+> real token from your IdP (decode it as in the
+> [Hydra guide, Step 6](oauth/hydra.md#step-6-get-and-decode-a-token-by-hand))
+> before relying on them. Each of these IdPs will get a full step-by-step guide
+> under [docs/oauth/](oauth/README.md).
 
 gorush works with any OIDC issuer that signs access tokens as JWTs with an
 asymmetric key, publishes a JWKS through discovery, and puts scopes in a
@@ -549,18 +366,18 @@ logs never contain the token.
 
 ### Common mistakes
 
-| Symptom                                                                                         | Cause                                                                                 | Fix                                                                                                            |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| gorush exits: `issuer discovery failed ... connection refused`                                  | IdP not reachable at startup                                                          | Start the IdP first or fix `issuer`. gorush won't start without it.                                            |
-| gorush exits: `issuer discovery failed ... did not match the issuer URL returned by provider`   | `issuer` differs from the discovery document, often a trailing slash                  | Copy `issuer` from `<issuer>/.well-known/openid-configuration`.                                                |
-| Every token gets `401`; discovery lists only `HS256` in `id_token_signing_alg_values_supported` | The IdP signs with a shared secret and publishes no usable JWKS                       | Switch the IdP to an asymmetric key (RS256 / ES256).                                                           |
-| Token request fails with `invalid_target`, or Hydra's "audience has not been whitelisted"       | The IdP doesn't allow this client to request that `resource` / `audience`             | Allow the exact value for the client. Ory Hydra: add it to the client's `audience` list.                       |
-| `401` with a fresh token                                                                        | `aud` doesn't contain `audience` (wrong `resource` / `audience` in the token request) | Request the token for gorush's audience; decode it to check `aud`.                                             |
-| `403 insufficient_scope`                                                                        | The token lacks `scopes.push` / `scopes.read`                                         | Grant the scope to the client in the IdP and request it.                                                       |
-| `403 insufficient_scope` although the client has the scope                                      | The IdP puts scopes in an `scp` array (Ory Hydra's default), not a `scope` string     | Ory Hydra: set `strategies.jwt.scope_claim` to `string` (`STRATEGIES_JWT_SCOPE_CLAIM=string`).                 |
-| A refresh token is accepted                                                                     | `required_claims` is empty                                                            | Require a claim only access tokens carry, e.g. `{typ: Bearer}` (Keycloak).                                     |
-| `401` right after the token was issued                                                          | Clock skew between IdP and gorush makes `nbf`/`exp` fail                              | Sync clocks with NTP.                                                                                          |
-| gorush exits: `invalid api.auth.oauth.required_claims item "type": want key=value`              | Malformed `GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS`                                     | Use `key=value` pairs separated by spaces.                                                                     |
+| Symptom                                                                                         | Cause                                                                                 | Fix                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| gorush exits: `issuer discovery failed ... connection refused`                                  | IdP not reachable at startup                                                          | Start the IdP first or fix `issuer`. gorush won't start without it.                                       |
+| gorush exits: `issuer discovery failed ... did not match the issuer URL returned by provider`   | `issuer` differs from the discovery document, often a trailing slash                  | Copy `issuer` from `<issuer>/.well-known/openid-configuration`.                                           |
+| Every token gets `401`; discovery lists only `HS256` in `id_token_signing_alg_values_supported` | The IdP signs with a shared secret and publishes no usable JWKS                       | Switch the IdP to an asymmetric key (RS256 / ES256).                                                      |
+| Token request fails with `invalid_target` or an audience error                                  | The IdP doesn't allow this client to request that `resource` / `audience`             | Allow the exact value for the client. See your [provider guide](oauth/README.md)'s troubleshooting.       |
+| `401` with a fresh token                                                                        | `aud` doesn't contain `audience` (wrong `resource` / `audience` in the token request) | Request the token for gorush's audience; decode it to check `aud`.                                        |
+| `403 insufficient_scope`                                                                        | The token lacks `scopes.push` / `scopes.read`                                         | Grant the scope to the client in the IdP and request it.                                                  |
+| `403 insufficient_scope` although the client has the scope                                      | The IdP puts scopes in an `scp` array, not a `scope` string                           | Make the IdP emit a `scope` string; e.g. [Hydra troubleshooting](oauth/hydra.md#step-10-troubleshooting). |
+| A refresh token is accepted                                                                     | `required_claims` is empty                                                            | Require a claim only access tokens carry, e.g. `{typ: Bearer}` (Keycloak).                                |
+| `401` right after the token was issued                                                          | Clock skew between IdP and gorush makes `nbf`/`exp` fail                              | Sync clocks with NTP.                                                                                     |
+| gorush exits: `invalid api.auth.oauth.required_claims item "type": want key=value`              | Malformed `GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS`                                     | Use `key=value` pairs separated by spaces.                                                                |
 
 ## 9. Security notes
 

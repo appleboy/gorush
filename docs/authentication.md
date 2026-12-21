@@ -89,6 +89,6 @@ exits if the issuer can't be reached.
 | Issuer keys unavailable  | `503`, retry later                                                                              | `Unavailable`      |
 
 See [docs/oauth.md](oauth.md) for the full guide: every option and
-environment variable, an end-to-end quick start (using Ory Hydra as the
-example IdP), Keycloak and Auth0 examples,
-migration steps, and troubleshooting.
+environment variable, Keycloak and Auth0 examples, migration steps, and
+troubleshooting. For an end-to-end quick start with a specific IdP, see the
+[provider guides](oauth/README.md) (Ory Hydra so far).
