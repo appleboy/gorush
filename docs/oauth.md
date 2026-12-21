@@ -182,7 +182,7 @@ with a production checklist and IdP-specific troubleshooting.
 
 | Provider  | Guide                                 | Verified with |
 | --------- | ------------------------------------- | ------------- |
-| Ory Hydra | [docs/oauth/hydra.md](oauth/hydra.md) | `v25.4.0`     |
+| Ory Hydra | [docs/oauth/hydra.md](oauth/hydra.md) | `v26.2.0`     |
 
 <!-- TODO(release): the guides use appleboy/gorush:latest; pin the first tagged release that includes OAuth. -->
 OAuth requires `appleboy/gorush:latest` until the first tagged release with

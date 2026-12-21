@@ -31,7 +31,7 @@ All samples read the same environment variables:
 | Variable        | Example                                         | Meaning                                                                 |
 | --------------- | ----------------------------------------------- | ----------------------------------------------------------------------- |
 | `TOKEN_URL`     | `http://localhost:4444/oauth2/token`            | The IdP's token endpoint (`token_endpoint` in its discovery document).  |
-| `CLIENT_ID`     | `b7608f6f-b55f-42b0-b6a3-8a4320cb0bce`          | This caller's client ID.                                                |
+| `CLIENT_ID`     | `eb21e3ec-2f8f-4f2f-8f57-e77c001dd3f5`          | This caller's client ID.                                                |
 | `CLIENT_SECRET` | (from your secret manager)                      | This caller's client secret.                                            |
 | `TOKEN_PARAMS`  | `audience=https://gorush.local&scope=push:send` | Extra token request parameters, URL-encoded. Provider guides list them. |
 | `GORUSH_URL`    | `http://localhost:8088`                         | gorush base URL, no trailing slash.                                     |
@@ -385,9 +385,9 @@ Each sample sends two pushes and fetches the token only once:
 
 ```text
 $ go run .
-2026/12/21 12:02:54 token fetched from http://localhost:4444/oauth2/token
-2026/12/21 12:02:54 push 1: 200 {"counts":0,"logs":[],"success":"ok"}
-2026/12/21 12:02:54 push 2: 200 {"counts":0,"logs":[],"success":"ok"}
+2026/12/21 14:01:15 token fetched from http://localhost:4444/oauth2/token
+2026/12/21 14:01:15 push 1: 200 {"counts":0,"logs":[],"success":"ok"}
+2026/12/21 14:01:15 push 2: 200 {"counts":0,"logs":[],"success":"ok"}
 
 $ python gorush_caller.py
 token fetched, expires_in=3599
@@ -408,8 +408,8 @@ sample stops at the first `403` without retrying:
 
 ```text
 $ go run .
-2026/12/21 12:03:22 token fetched from http://localhost:4444/oauth2/token
-2026/12/21 12:03:22 push 1: 403 forbidden: the client lacks the scope; fix the IdP or gorush config, don't retry: {"code":403,"message":"Forbidden: token lacks required scope push:send."}
+2026/12/21 14:01:24 token fetched from http://localhost:4444/oauth2/token
+2026/12/21 14:01:24 push 1: 403 forbidden: the client lacks the scope; fix the IdP or gorush config, don't retry: {"code":403,"message":"Forbidden: token lacks required scope push:send."}
 exit status 1
 ```
 

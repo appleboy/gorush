@@ -26,7 +26,7 @@ services:
 
   # Creates or upgrades Hydra's tables, then exits.
   hydra-migrate:
-    image: oryd/hydra:v25.4.0
+    image: oryd/hydra:v26.2.0
     command: migrate sql -e --yes
     environment:
       DSN: postgres://hydra:hydra-dev-only@postgres:5432/hydra?sslmode=disable
@@ -36,7 +36,7 @@ services:
     restart: on-failure
 
   hydra:
-    image: oryd/hydra:v25.4.0
+    image: oryd/hydra:v26.2.0
     # --dev allows plain HTTP. Never use it in production.
     command: serve all --dev
     restart: unless-stopped

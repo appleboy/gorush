@@ -22,7 +22,7 @@ Back to [OAuth provider guides](README.md) ·
 
 ## Step 0: What you'll build and prerequisites
 
-Verified with **Ory Hydra `v25.4.0`**, PostgreSQL 17 and
+Verified with **Ory Hydra `v26.2.0`**, PostgreSQL 17 and
 `appleboy/gorush:latest`.
 
 > OAuth requires `appleboy/gorush:latest` until the first tagged release with
@@ -118,7 +118,7 @@ docker-compose logs gorush | grep 'HTTPD server'
 ```
 
 ```text
-hydra-gorush-1  | {"level":"info","msg":"HTTPD server is running on 8088 port.","time":"2026-12-21T03:59:19Z"}
+hydra-gorush-1  | {"level":"info","msg":"HTTPD server is running on 8088 port.","time":"2026-12-21T06:01:05Z"}
 ```
 
 ```bash
@@ -256,13 +256,13 @@ grep CLIENT_ID demo-svc.env
 ```
 
 ```text
-CLIENT_ID=b7608f6f-b55f-42b0-b6a3-8a4320cb0bce
+CLIENT_ID=eb21e3ec-2f8f-4f2f-8f57-e77c001dd3f5
 ```
 
 Put it in `.env` (separate several IDs with spaces):
 
 ```bash
-GORUSH_ALLOWED_CLIENT_IDS=b7608f6f-b55f-42b0-b6a3-8a4320cb0bce
+GORUSH_ALLOWED_CLIENT_IDS=eb21e3ec-2f8f-4f2f-8f57-e77c001dd3f5
 ```
 
 Recreate gorush so it reads the new value (`docker-compose restart` would keep
@@ -279,7 +279,7 @@ docker-compose exec gorush env | grep ALLOWED
 ```
 
 ```text
-GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS=b7608f6f-b55f-42b0-b6a3-8a4320cb0bce
+GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS=eb21e3ec-2f8f-4f2f-8f57-e77c001dd3f5
 ```
 
 A token from a client that isn't in the list now gets `401` with
@@ -320,22 +320,22 @@ echo "$PUSH_TOKEN" | jq -R 'split(".")[1] | @base64d | fromjson'
 ```json
 {
   "alg": "RS256",
-  "kid": "4b2a5ac3-9499-429a-94f4-c0c72dbd0d05",
+  "kid": "5e563fbc-de77-49b3-b690-69ae4a46798e",
   "typ": "JWT"
 }
 {
   "aud": [
     "https://gorush.local"
   ],
-  "client_id": "b7608f6f-b55f-42b0-b6a3-8a4320cb0bce",
-  "exp": 1797829228,
+  "client_id": "eb21e3ec-2f8f-4f2f-8f57-e77c001dd3f5",
+  "exp": 1797836474,
   "ext": {},
-  "iat": 1797825629,
+  "iat": 1797832874,
   "iss": "http://hydra:4444",
-  "jti": "95c597ba-d6d5-47cb-a86b-fcf45348e6e3",
-  "nbf": 1797825629,
+  "jti": "0beba922-8eda-45ac-9a02-afb6076b1657",
+  "nbf": 1797832874,
   "scope": "push:send",
-  "sub": "b7608f6f-b55f-42b0-b6a3-8a4320cb0bce"
+  "sub": "eb21e3ec-2f8f-4f2f-8f57-e77c001dd3f5"
 }
 ```
 
@@ -491,7 +491,7 @@ The stack is for development. Before production:
 
   ```text
   SET ID			KEY ID					ALGORITHM	USE
-  hydra.jwt.access-token	0260c9b6-9188-484b-be4e-da49258c3242	RS256		sig
+  hydra.jwt.access-token	f8bbe006-12b3-4f52-bc54-d174a600e88a	RS256		sig
   ```
 
   New tokens carry the new `kid`. gorush doesn't need a restart: it
@@ -520,7 +520,7 @@ The stack is for development. Before production:
      A token request then fails with `invalid_client`. Deleting the
      client alone isn't enough: tokens it already holds keep working at
      gorush until they expire.
-- [ ] **Pin versions.** Keep Hydra pinned (`oryd/hydra:v25.4.0` here) and
+- [ ] **Pin versions.** Keep Hydra pinned (`oryd/hydra:v26.2.0` here) and
   re-test this guide before upgrading. Pin gorush to the first tagged
   release with OAuth once it exists (Step 0).
 - [ ] **Sync clocks** (NTP) on the Hydra and gorush hosts. Clock skew makes
@@ -552,7 +552,7 @@ docker-compose logs gorush | grep 'bearer token rejected'
 ```
 
 ```text
-hydra-gorush-1  | {"level":"debug","msg":"bearer token rejected: invalid token: oidc: malformed jwt: go-jose/go-jose: compact JWS format must have three parts","time":"2026-12-21T04:07:21Z"}
+hydra-gorush-1  | {"level":"debug","msg":"bearer token rejected: invalid token: oidc: malformed jwt: go-jose/go-jose: compact JWS format must have three parts","time":"2026-12-21T06:02:07Z"}
 ```
 
 ## Step 11: Cleanup

@@ -12,7 +12,7 @@ link to it instead of repeating it.
 
 | Provider  | Guide                | Verified with | Runnable stack                                       |
 | --------- | -------------------- | ------------- | ---------------------------------------------------- |
-| Ory Hydra | [hydra.md](hydra.md) | `v25.4.0`     | [`contrib/oauth/hydra/`](../../contrib/oauth/hydra/) |
+| Ory Hydra | [hydra.md](hydra.md) | `v26.2.0`     | [`contrib/oauth/hydra/`](../../contrib/oauth/hydra/) |
 
 Shared by all guides:
 

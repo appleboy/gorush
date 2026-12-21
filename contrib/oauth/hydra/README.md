@@ -1,6 +1,6 @@
 # Ory Hydra + gorush OAuth 2.0 stack
 
-A development stack (PostgreSQL, Ory Hydra `v25.4.0`, gorush) for trying
+A development stack (PostgreSQL, Ory Hydra `v26.2.0`, gorush) for trying
 gorush's OAuth 2.0 resource-server mode. Development only: Hydra runs with
 `--dev` over plain HTTP.
 
