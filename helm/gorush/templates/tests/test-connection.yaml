@@ -3,8 +3,11 @@ kind: Pod
 metadata:
   name: {{ include "gorush.fullname" . }}-test-connection
   namespace: {{ .Release.Namespace }}
+  # Not the selector labels, so the Service and PodDisruptionBudget ignore this pod.
   labels:
-    {{- include "gorush.labels" . | nindent 4 }}
+    helm.sh/chart: {{ include "gorush.chart" . }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/component: test
   annotations:
     helm.sh/hook: test
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
@@ -18,6 +21,7 @@ spec:
   containers:
     - name: healthz
       image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
       command: ["wget"]
       args: ["-q", "-O", "-", "http://{{ include "gorush.fullname" . }}:{{ .Values.service.port }}/healthz"]
       securityContext:
