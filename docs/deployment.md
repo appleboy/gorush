@@ -113,6 +113,41 @@ helm install gorush ./helm/gorush \
   --set auth.existingSecret=gorush-auth --set auth.existingSecretKey=tokens
 ```
 
+Android is enabled by default, so gorush exits with `missing fcm credential data`
+until you configure at least one platform. Put gorush settings under `config`
+(rendered to `/etc/gorush/config.yml`) and credential files under
+`credentials.files` (mounted at `/etc/gorush/credentials`):
+
+```yaml
+# values-prod.yaml
+config:
+  ios:
+    enabled: true
+    key_path: /etc/gorush/credentials/apns.p8
+    key_type: p8
+    key_id: ABC123DEFG
+    team_id: DEF123GHIJ
+    production: true
+  android:
+    enabled: true
+    key_path: /etc/gorush/credentials/fcm.json
+grpc:
+  enabled: true
+```
+
+```bash
+helm install gorush ./helm/gorush -f values-prod.yaml \
+  --set "auth.tokens[0]=$GORUSH_TOKEN" \
+  --set-file 'credentials.files.apns\.p8=./AuthKey_ABC123DEFG.p8' \
+  --set-file 'credentials.files.fcm\.json=./firebase-adminsdk.json'
+```
+
+Use `credentials.existingSecret` for binary files such as `.p12`, and `extraEnv`
+with `secretKeyRef` for passwords (for example `GORUSH_QUEUE_REDIS_PASSWORD`).
+Environment variables set by the chart override the same keys in `config`, and
+`config` is served by `GET /api/config`, so keep secrets out of it. Changes to
+`config` or any chart Secret roll the pods automatically.
+
 ### AWS Load Balancer
 
 `k8s/gorush-service.yaml` ships with every `type:` line commented out, so the Service defaults to `ClusterIP` (reachable only inside the cluster). Uncomment the type you need in `spec` before creating it.

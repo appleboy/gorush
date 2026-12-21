@@ -11,3 +11,7 @@ data:
   {{- if .Values.redis.enabled }}
   stat.redis.host: "{{ .Values.redis.host }}:{{ .Values.redis.port }}"
   {{- end }}
+  {{- with .Values.config }}
+  config.yml: |
+    {{- toYaml . | nindent 4 }}
+  {{- end }}

@@ -60,3 +60,14 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Name of the Secret holding push credential files, empty when none is configured
+*/}}
+{{- define "gorush.credentialsSecretName" -}}
+{{- if .Values.credentials.existingSecret }}
+{{- .Values.credentials.existingSecret }}
+{{- else if .Values.credentials.files }}
+{{- include "gorush.fullname" . }}-credentials
+{{- end }}
+{{- end }}

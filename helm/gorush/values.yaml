@@ -40,6 +40,48 @@ service:
   type: ClusterIP
   port: 8088
 
+# gRPC server (also exposed on the Service when enabled).
+# gRPC Send requires the same bearer token as the HTTP API when auth is enabled.
+grpc:
+  enabled: false
+  port: 9000
+
+# gorush config.yml content, see config/testdata/config.yml for every option.
+# Rendered into the ConfigMap and mounted at /etc/gorush/config.yml.
+# Environment variables set by this chart (stats.engine, redis, auth, feedback,
+# grpc, extraEnv) take precedence over the same keys here.
+# Do not put secrets in this block: it is stored in a ConfigMap and served by
+# GET /api/config. Use credentials or extraEnv with secretKeyRef instead.
+config: {}
+  # ios:
+  #   enabled: true
+  #   key_path: /etc/gorush/credentials/apns.p8
+  #   key_type: p8
+  #   key_id: ABC123DEFG
+  #   team_id: DEF123GHIJ
+  #   production: true
+  # android:
+  #   enabled: true
+  #   key_path: /etc/gorush/credentials/fcm.json
+  # queue:
+  #   engine: redis
+  #   redis:
+  #     addr: redis-master:6379
+
+# Push credential files (APNS .p8/.pem key, FCM service account JSON), stored in
+# a Secret and mounted read-only at mountPath. Reference them from config, e.g.
+# ios.key_path: /etc/gorush/credentials/apns.p8
+credentials:
+  # Map of file name to file content, for example:
+  #   helm install gorush ./helm/gorush \
+  #     --set-file credentials.files.apns\.p8=./AuthKey_ABC123DEFG.p8 \
+  #     --set-file credentials.files.fcm\.json=./firebase-adminsdk.json
+  # Binary files such as .p12 should go through existingSecret.
+  files: {}
+  # Use an existing Secret instead of credentials.files; every key becomes a file.
+  existingSecret: ""
+  mountPath: /etc/gorush/credentials
+
 stats:
   # memory keeps counters per pod; use redis (see below) to share them across replicas.
   engine: memory
@@ -91,6 +133,17 @@ ingress:
   tls: []
 
 resources: {}
+
+# Additional environment variables, e.g. a secret for the Redis queue:
+#   - name: GORUSH_QUEUE_REDIS_PASSWORD
+#     valueFrom:
+#       secretKeyRef:
+#         name: redis
+#         key: password
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
 
 autoscaling:
   enabled: false
