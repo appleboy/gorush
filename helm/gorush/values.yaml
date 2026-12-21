@@ -41,6 +41,7 @@ service:
   port: 8088
 
 stats:
+  # memory keeps counters per pod; use redis (see below) to share them across replicas.
   engine: memory
 
 # Optional bearer-token authentication for the HTTP API and gRPC Send.
@@ -68,10 +69,17 @@ feedback:
   existingSecret: ""
   existingSecretKey: secret
 
+# External Redis used by the stats engine (set stats.engine=redis as well).
+# This chart does not deploy Redis; point host/port at an existing instance.
 redis:
   enabled: false
   host: redis
   port: 6379
+  # Password stored in a Secret created by this chart.
+  password: ""
+  # Use an existing Secret instead of redis.password.
+  existingSecret: ""
+  existingSecretKey: password
 
 ingress:
   enabled: false
