@@ -2,6 +2,18 @@ apiVersion: v2
 name: gorush
 description: A push notification micro server using Gin framework written in Go (Golang)
 type: application
-version: 0.5.0
+version: 0.6.0
 appVersion: "1.22.0"
 kubeVersion: ">=1.23.0-0"
+home: https://github.com/appleboy/gorush
+sources:
+  - https://github.com/appleboy/gorush
+keywords:
+  - push
+  - notification
+  - apns
+  - fcm
+  - hms
+maintainers:
+  - name: appleboy
+    url: https://github.com/appleboy

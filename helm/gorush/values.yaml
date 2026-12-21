@@ -6,7 +6,7 @@ replicaCount: 1
 
 image:
   repository: appleboy/gorush
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
   tag: ""
 
@@ -25,16 +25,53 @@ serviceAccount:
 
 podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+podLabels: {}
 
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+# The image runs as the non-root user "gorush" (uid/gid 1000).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+# The root filesystem is read-only; /home/gorush (the working directory) is an
+# emptyDir, so file-based stats engines still work but lose data on restart.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+priorityClassName: ""
+
+# Keep this above core.shutdown_timeout (default 30s) so in-flight
+# notifications can drain on shutdown.
+terminationGracePeriodSeconds: 45
+
+# Probe paths assume the default api.health_uri (/healthz).
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 2
+  failureThreshold: 30
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 15
+  timeoutSeconds: 3
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 3
 
 service:
   type: ClusterIP
@@ -125,14 +162,22 @@ redis:
 
 ingress:
   enabled: false
+  className: ""
   annotations: {}
   hosts:
     - host: gorush.example.com
       paths:
         - path: /
+          pathType: Prefix
   tls: []
 
+# Set requests when enabling autoscaling: the HPA computes utilization against them.
 resources: {}
+  # requests:
+  #   cpu: 100m
+  #   memory: 128Mi
+  # limits:
+  #   memory: 512Mi
 
 # Additional environment variables, e.g. a secret for the Redis queue:
 #   - name: GORUSH_QUEUE_REDIS_PASSWORD
@@ -152,7 +197,23 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
+podDisruptionBudget:
+  enabled: false
+  # Set exactly one of minAvailable or maxUnavailable.
+  minAvailable: 1
+  # maxUnavailable: 1
+
 nodeSelector: {}
+
+# Rendered with tpl, so the chart's selector labels can be referenced:
+#   - maxSkew: 1
+#     topologyKey: topology.kubernetes.io/zone
+#     whenUnsatisfiable: ScheduleAnyway
+#     labelSelector:
+#       matchLabels:
+#         app.kubernetes.io/name: gorush
+#         app.kubernetes.io/instance: "{{ .Release.Name }}"
+topologySpreadConstraints: []
 
 tolerations: []
 

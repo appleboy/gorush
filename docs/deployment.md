@@ -148,6 +148,11 @@ Environment variables set by the chart override the same keys in `config`, and
 `config` is served by `GET /api/config`, so keep secrets out of it. Changes to
 `config` or any chart Secret roll the pods automatically.
 
+The pod runs as uid 1000 with a read-only root filesystem; the working directory
+`/home/gorush` is an `emptyDir`, so file-based stats engines (boltdb, buntdb,
+leveldb, badgerdb) work but lose data on restart. Use `stats.engine=redis` to
+keep counters. Run `helm test gorush` to check the service health endpoint.
+
 ### AWS Load Balancer
 
 `k8s/gorush-service.yaml` ships with every `type:` line commented out, so the Service defaults to `ClusterIP` (reachable only inside the cluster). Uncomment the type you need in `spec` before creating it.
