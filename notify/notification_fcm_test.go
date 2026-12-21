@@ -360,6 +360,52 @@ func TestSetupFCMSound(t *testing.T) {
 	assert.Equal(t, HIGH, msg.Android.Priority)
 }
 
+func TestSetupFCMSoundWithAndroidConfig(t *testing.T) {
+	tests := []struct {
+		name      string
+		android   *messaging.AndroidConfig
+		wantSound string
+	}{
+		{
+			name:      "android config without notification",
+			android:   &messaging.AndroidConfig{CollapseKey: "key"},
+			wantSound: "alert",
+		},
+		{
+			name: "android notification without sound",
+			android: &messaging.AndroidConfig{
+				Notification: &messaging.AndroidNotification{ChannelID: "alerts"},
+			},
+			wantSound: "alert",
+		},
+		{
+			name: "explicit android sound is kept",
+			android: &messaging.AndroidConfig{
+				Notification: &messaging.AndroidNotification{Sound: "chime"},
+			},
+			wantSound: "chime",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := &PushNotification{
+				Tokens:  []string{"token"},
+				Sound:   "alert",
+				Android: tt.android,
+			}
+
+			messages := GetAndroidNotification(req)
+			assert.Len(t, messages, 1)
+			msg := messages[0]
+			assert.NotNil(t, msg.Android)
+			assert.NotNil(t, msg.Android.Notification)
+			assert.Equal(t, tt.wantSound, msg.Android.Notification.Sound)
+			assert.Equal(t, "alert", msg.APNS.Payload.Aps.Sound)
+		})
+	}
+}
+
 func TestConvertDataToStringMap(t *testing.T) {
 	tests := []struct {
 		name string
