@@ -76,7 +76,8 @@ explicitly, checked against a real token:
 1. Copy the section headings above into `docs/oauth/<provider>.md`.
 2. If the IdP can run locally, add a runnable stack in
    `contrib/oauth/<provider>/` (compose file, client setup script,
-   `.env.example`, short `README.md` pointing at the guide). Follow
+   `.env.example`, short `README.md` pointing at the guide, and a
+   `verify.sh` that runs the guide end to end). Follow
    [`contrib/oauth/hydra/`](../../contrib/oauth/hydra/): publish only the
    public port, keep admin APIs inside the compose network, and pin the IdP
    image version.

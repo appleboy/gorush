@@ -17,3 +17,4 @@ docker-compose up -d
 | `docker-compose.yml` | PostgreSQL, Hydra migrations, Hydra and gorush             |
 | `.env.example`       | Hydra system secret, gorush image, static token, allowlist |
 | `setup-clients.sh`   | Creates one Hydra client per caller service                |
+| `verify.sh`          | Runs the whole guide end to end and reports PASS / FAIL    |

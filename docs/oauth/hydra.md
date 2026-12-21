@@ -19,6 +19,7 @@ Back to [OAuth provider guides](README.md) ·
 - [Step 9: Production checklist](#step-9-production-checklist)
 - [Step 10: Troubleshooting](#step-10-troubleshooting)
 - [Step 11: Cleanup](#step-11-cleanup)
+- [Checking this guide automatically](#checking-this-guide-automatically)
 
 ## Step 0: What you'll build and prerequisites
 
@@ -26,9 +27,10 @@ Verified with **Ory Hydra `v26.2.0`**, PostgreSQL 17 and
 `appleboy/gorush:latest`.
 
 > OAuth requires `appleboy/gorush:latest` until the first tagged release with
-> OAuth; then pin that tag. Older tags such as `v1.22.0` ignore the
-> `GORUSH_API_AUTH_OAUTH_*` variables and start **without** any OAuth check.
-> Step 1's "ready when" check catches this.
+> OAuth; then pin that tag. Released images up to `appleboy/gorush:1.23.0`
+> predate API authentication: they ignore the `GORUSH_API_AUTH_*` variables
+> and start **without** any token check. Step 1's "ready when" check catches
+> this.
 <!-- TODO(release): replace "latest" with the first tagged release that includes OAuth. -->
 
 You'll run a docker-compose stack with PostgreSQL, Hydra and gorush, create
@@ -534,7 +536,7 @@ Generic errors (wrong `aud`, missing scope, `503`) are in the
 | Symptom                                                                                                                                                                   | Cause                                                                                                    | Fix                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | gorush keeps restarting; its log shows `issuer discovery failed for "http://hydra:4444": ... did not match the issuer URL returned by provider ("http://localhost:4444")` | Hydra's `URLS_SELF_ISSUER` differs from gorush's `issuer`                                                | Use the same value in both (`http://hydra:4444` in this stack). See "One name for the issuer" in Step 0.             |
-| gorush exits with `issuer discovery failed ... connection refused`                                                                                                        | Hydra wasn't ready when gorush started                                                                   | The compose file waits for Hydra's health check and restarts gorush; check `docker-compose ps` and the `hydra` logs. |
+| gorush keeps restarting; its log shows `issuer discovery failed for "http://hydra:4444": ... dial tcp: lookup hydra on 127.0.0.11:53: server misbehaving`                 | Hydra isn't running (stopped or crashed), so its name doesn't resolve on the compose network             | Start Hydra (`docker-compose up -d hydra`) and check the `hydra` logs. gorush restarts on its own once Hydra is up.  |
 | Token request fails: `invalid_request`, "Requested audience 'https://other.local' has not been whitelisted by the OAuth 2.0 Client."                                      | The client's `--audience` list doesn't contain the requested audience                                    | Request exactly `https://gorush.local`, or create the client with that audience.                                     |
 | Token request fails: `invalid_scope`, "The OAuth 2.0 Client is not allowed to request scope 'push:send'."                                                                 | The client wasn't created with that scope                                                                | Create a client with the scope (`setup-clients.sh <name> push:send`).                                                |
 | Token request fails: `invalid_client`, "Client authentication failed ..."                                                                                                 | Wrong or deleted client, wrong secret, or the secret sent as HTTP Basic to a `client_secret_post` client | Check the credentials; send them in the form body, or create the client with the auth method your code uses.         |
@@ -565,3 +567,20 @@ rm -f .env ./*-svc.env
 ```
 
 Leave out `-v` to keep the database for next time.
+
+## Checking this guide automatically
+
+`contrib/oauth/hydra/verify.sh` runs every step above, the error, rotation
+and troubleshooting cases, and the [client examples](client-examples.md)
+(extracted from that page, in Go, Python and Node.js, including Python 3.9
+and Node.js 18 in containers). It uses its own compose project, so it doesn't
+touch your `.env` or a stack you started yourself, and removes everything
+when it's done:
+
+```bash
+./verify.sh          # about 3 minutes; prints PASS / FAIL / SKIP per check
+./verify.sh --keep   # leave the stack and work files for debugging
+```
+
+Run it after changing the guide, the compose file, or the Hydra or gorush
+version. It exits non-zero if any check fails.
