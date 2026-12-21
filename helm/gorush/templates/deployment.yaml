@@ -14,10 +14,12 @@ spec:
       {{- include "gorush.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yml") . | sha256sum }}
+        checksum/secret: {{ printf "%s%s%s%s" (include (print $.Template.BasePath "/secret.yaml") .) (include (print $.Template.BasePath "/feedback-secret.yaml") .) (include (print $.Template.BasePath "/redis-secret.yaml") .) (include (print $.Template.BasePath "/credentials-secret.yaml") .) | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "gorush.selectorLabels" . | nindent 8 }}
     spec:
@@ -38,6 +40,11 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: {{ .Values.grpc.port }}
+              protocol: TCP
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -45,6 +52,12 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 15
           env:
+          {{- if .Values.grpc.enabled }}
+          - name: GORUSH_GRPC_ENABLED
+            value: "true"
+          - name: GORUSH_GRPC_PORT
+            value: {{ .Values.grpc.port | quote }}
+          {{- end }}
           - name: GORUSH_STAT_ENGINE
             valueFrom:
               configMapKeyRef:
@@ -93,12 +106,56 @@ spec:
                 key: secret
                 {{- end }}
           {{- end }}
+          {{- with .Values.extraEnv }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /
               port: http
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          {{- $credentialsSecret := include "gorush.credentialsSecretName" . }}
+          {{- if or .Values.config $credentialsSecret .Values.extraVolumeMounts }}
+          volumeMounts:
+            {{- if .Values.config }}
+            - name: config
+              mountPath: /etc/gorush/config.yml
+              subPath: config.yml
+              readOnly: true
+            {{- end }}
+            {{- if $credentialsSecret }}
+            - name: credentials
+              mountPath: {{ .Values.credentials.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+      {{- if or .Values.config $credentialsSecret .Values.extraVolumes }}
+      volumes:
+        {{- if .Values.config }}
+        - name: config
+          configMap:
+            name: {{ include "gorush.fullname" . }}-config
+            items:
+              - key: config.yml
+                path: config.yml
+        {{- end }}
+        {{- if $credentialsSecret }}
+        - name: credentials
+          secret:
+            secretName: {{ $credentialsSecret }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
