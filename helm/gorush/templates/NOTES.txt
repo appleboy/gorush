@@ -15,8 +15,26 @@
   export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "gorush.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
   echo http://$SERVICE_IP:{{ .Values.service.port }}
 {{- else if contains "ClusterIP" .Values.service.type }}
-  export POD_NAME=$(kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "gorush.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" -o jsonpath="{.items[0].metadata.name}")
-  export CONTAINER_PORT=$(kubectl get pod --namespace {{ .Release.Namespace }} $POD_NAME -o jsonpath="{.spec.containers[0].ports[0].containerPort}")
-  echo "Visit http://127.0.0.1:8080 to use your application"
-  kubectl --namespace {{ .Release.Namespace }} port-forward $POD_NAME 8080:$CONTAINER_PORT
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "gorush.fullname" . }} 8088:{{ .Values.service.port }}
+  curl http://127.0.0.1:8088/healthz
+{{- end }}
+{{- if .Values.grpc.enabled }}
+
+   gRPC is served on port {{ .Values.grpc.port }} of service {{ include "gorush.fullname" . }}.
+{{- end }}
+
+2. Check the release with:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- if not (or .Values.auth.tokens .Values.auth.existingSecret (dig "api" "auth" "oauth" "enabled" false .Values.config)) }}
+
+WARNING: API authentication is disabled. Anyone who can reach the service can
+send push notifications. Set auth.tokens or auth.existingSecret (or configure
+api.auth.oauth under config).
+{{- end }}
+{{- if not (or .Values.config .Values.extraEnv .Values.extraEnvFrom) }}
+
+WARNING: no push platform is configured. Android is enabled by default without
+credentials, so gorush will exit with "missing fcm credential data".
+Configure ios/android/huawei under config and mount keys with credentials.files
+or credentials.existingSecret. See docs/deployment.md#helm.
 {{- end }}
