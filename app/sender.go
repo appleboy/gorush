@@ -13,15 +13,27 @@ import (
 // CLISendOptions contains options for sending notifications via CLI.
 type CLISendOptions struct {
 	Token   string
+	Fid     string // Firebase Installation ID, Android only
 	Message string
 	Title   string
 	Topic   string
+	Retry   int
 }
 
-// SendAndroidNotification sends an Android notification via CLI.
-func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISendOptions) error {
-	cfg.Android.Enabled = true
+// applyRetry applies the CLI --retry value to the request and the platform's
+// max retry config. The push functions only honor req.Retry when it is lower
+// than the configured max_retry, so the config limit is set as well to let the
+// CLI flag raise it above the config default (0).
+func applyRetry(req *notify.PushNotification, maxRetry *int, retry int) {
+	if retry <= 0 {
+		return
+	}
+	req.Retry = retry
+	*maxRetry = retry
+}
 
+// newAndroidRequest builds the Android push request from CLI options.
+func newAndroidRequest(opts CLISendOptions) *notify.PushNotification {
 	req := &notify.PushNotification{
 		Platform: core.PlatFormAndroid,
 		Message:  opts.Message,
@@ -32,9 +44,24 @@ func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLI
 		req.To = opts.Token
 	}
 
+	if opts.Fid != "" {
+		req.Fids = []string{opts.Fid}
+	}
+
 	if opts.Topic != "" {
 		req.Topic = opts.Topic
 	}
+
+	return req
+}
+
+// SendAndroidNotification sends an Android notification via CLI.
+func SendAndroidNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISendOptions) error {
+	cfg.Android.Enabled = true
+
+	req := newAndroidRequest(opts)
+
+	applyRetry(req, &cfg.Android.MaxRetry, opts.Retry)
 
 	if err := status.InitAppStatus(cfg); err != nil {
 		return err
@@ -58,9 +85,16 @@ func SendHuaweiNotification(ctx context.Context, cfg *config.ConfYaml, opts CLIS
 		req.Tokens = []string{opts.Token}
 	}
 
+	// FIDs are Android-only; set them so CheckMessage rejects --fid here.
+	if opts.Fid != "" {
+		req.Fids = []string{opts.Fid}
+	}
+
 	if opts.Topic != "" {
 		req.To = opts.Topic
 	}
+
+	applyRetry(req, &cfg.Huawei.MaxRetry, opts.Retry)
 
 	if err := notify.CheckMessage(req); err != nil {
 		return err
@@ -88,9 +122,16 @@ func SendIOSNotification(ctx context.Context, cfg *config.ConfYaml, opts CLISend
 		req.Tokens = []string{opts.Token}
 	}
 
+	// FIDs are Android-only; set them so CheckMessage rejects --fid here.
+	if opts.Fid != "" {
+		req.Fids = []string{opts.Fid}
+	}
+
 	if opts.Topic != "" {
 		req.Topic = opts.Topic
 	}
+
+	applyRetry(req, &cfg.Ios.MaxRetry, opts.Retry)
 
 	if err := notify.CheckMessage(req); err != nil {
 		return err

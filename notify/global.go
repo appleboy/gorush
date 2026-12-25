@@ -3,6 +3,7 @@ package notify
 import (
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/appleboy/go-fcm"
@@ -13,6 +14,8 @@ import (
 var (
 	// ApnsClient is apns client
 	ApnsClient *apns2.Client
+	// apnsClientMu guards replacing ApnsClient while push workers read it.
+	apnsClientMu sync.RWMutex
 	// FCMClient is apns client
 	FCMClient *fcm.Client
 	// HMSClient is Huawei push client
@@ -21,9 +24,9 @@ var (
 	MaxConcurrentIOSPushes chan struct{}
 
 	transport = &http.Transport{
-		Dial: (&net.Dialer{
+		DialContext: (&net.Dialer{
 			Timeout: 5 * time.Second,
-		}).Dial,
+		}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
 		MaxIdleConns:        5,
 		MaxIdleConnsPerHost: 5,
@@ -36,5 +39,6 @@ var (
 )
 
 const (
-	HIGH = "high"
+	HIGH   = "high"
+	NORMAL = "normal"
 )

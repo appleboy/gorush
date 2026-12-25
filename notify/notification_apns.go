@@ -54,9 +54,9 @@ var DialTLS = func(cfg *tls.Config) func(network, addr string) (net.Conn, error)
 
 // Sound sets the aps sound on the payload.
 type Sound struct {
-	Critical int     `json:"critical,omitempty"`
+	Critical int     `json:"critical,omitzero"`
 	Name     string  `json:"name,omitempty"`
-	Volume   float32 `json:"volume,omitempty"`
+	Volume   float32 `json:"volume,omitzero"`
 }
 
 // loadCertFromFile loads certificate or auth key from a file path.
@@ -154,10 +154,11 @@ func InitAPNSClient(ctx context.Context, cfg *config.ConfYaml) error {
 		return err
 	}
 
+	var client *apns2.Client
 	if ext == dotP8 {
-		ApnsClient, err = createAPNSClientWithToken(cfg, authKey)
+		client, err = createAPNSClientWithToken(cfg, authKey)
 	} else {
-		ApnsClient, err = newApnsClient(cfg, certificateKey)
+		client, err = newApnsClient(cfg, certificateKey)
 	}
 
 	if err != nil {
@@ -165,9 +166,14 @@ func InitAPNSClient(ctx context.Context, cfg *config.ConfYaml) error {
 		return err
 	}
 
-	if h2Transport, ok := ApnsClient.HTTPClient.Transport.(*http2.Transport); ok {
+	if h2Transport, ok := client.HTTPClient.Transport.(*http2.Transport); ok { //nolint:staticcheck // used by apns2
 		configureHTTP2ConnHealthCheck(h2Transport)
 	}
+
+	// Workers may be reading ApnsClient in getApnsClient while it is replaced.
+	apnsClientMu.Lock()
+	ApnsClient = client
+	apnsClientMu.Unlock()
 
 	doOnce.Do(func() {
 		MaxConcurrentIOSPushes = make(chan struct{}, cfg.Ios.MaxConcurrentPushes)
@@ -201,12 +207,12 @@ func newApnsClient(cfg *config.ConfYaml, certificate tls.Certificate) (*apns2.Cl
 
 	transport := &http.Transport{
 		TLSClientConfig: tlsConfig,
-		DialTLS:         DialTLS(tlsConfig),
+		DialTLS:         DialTLS(tlsConfig), //nolint:staticcheck // public non-context hook
 		Proxy:           http.DefaultTransport.(*http.Transport).Proxy,
 		IdleConnTimeout: idleConnTimeout,
 	}
 
-	h2Transport, err := http2.ConfigureTransports(transport)
+	h2Transport, err := http2.ConfigureTransports(transport) //nolint:staticcheck // used by apns2
 	if err != nil {
 		return nil, err
 	}
@@ -232,12 +238,12 @@ func newApnsTokenClient(cfg *config.ConfYaml, token *token.Token) (*apns2.Client
 	}
 
 	transport := &http.Transport{
-		DialTLS:         DialTLS(nil),
+		DialTLS:         DialTLS(nil), //nolint:staticcheck // public non-context hook
 		Proxy:           http.DefaultTransport.(*http.Transport).Proxy,
 		IdleConnTimeout: idleConnTimeout,
 	}
 
-	h2Transport, err := http2.ConfigureTransports(transport)
+	h2Transport, err := http2.ConfigureTransports(transport) //nolint:staticcheck // used by apns2
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +255,7 @@ func newApnsTokenClient(cfg *config.ConfYaml, token *token.Token) (*apns2.Client
 	return client, nil
 }
 
+//nolint:staticcheck // apns2 exposes *http2.Transport; migrate when apns2 moves to net/http HTTP2
 func configureHTTP2ConnHealthCheck(h2Transport *http2.Transport) {
 	h2Transport.ReadIdleTimeout = 1 * time.Second
 	h2Transport.PingTimeout = 1 * time.Second
@@ -325,6 +332,15 @@ func setLiveActivityFields(p *payload.Payload, req *PushNotification) {
 	}
 	if req.Timestamp > 0 {
 		p.SetTimestamp(req.Timestamp)
+	}
+	if len(req.AttributesType) > 0 {
+		p.SetAttributesType(req.AttributesType)
+	}
+	if len(req.Attributes) > 0 {
+		p.SetAttributes(req.Attributes)
+	}
+	if req.RelevanceScore != nil {
+		p.RelevanceScore(float32(*req.RelevanceScore))
 	}
 }
 
@@ -444,20 +460,27 @@ func GetIOSNotification(req *PushNotification) *apns2.Notification {
 	return notification
 }
 
-func getApnsClient(cfg *config.ConfYaml, req *PushNotification) (client *apns2.Client) {
+// getApnsClient returns a copy of ApnsClient with Host set for this request.
+// apns2's Production() and Development() change the client they are called on,
+// and every request shares ApnsClient, so we set Host on a copy instead.
+// The copy keeps the same HTTP client and token, so connections are reused.
+func getApnsClient(cfg *config.ConfYaml, req *PushNotification) *apns2.Client {
+	apnsClientMu.RLock()
+	client := *ApnsClient
+	apnsClientMu.RUnlock()
+
 	switch {
 	case req.Production:
-		client = ApnsClient.Production()
+		client.Host = apns2.HostProduction
 	case req.Development:
-		client = ApnsClient.Development()
+		client.Host = apns2.HostDevelopment
+	case cfg.Ios.Production:
+		client.Host = apns2.HostProduction
 	default:
-		if cfg.Ios.Production {
-			client = ApnsClient.Production()
-		} else {
-			client = ApnsClient.Development()
-		}
+		client.Host = apns2.HostDevelopment
 	}
-	return client
+
+	return &client
 }
 
 // PushToIOS provide send notification to APNs server.
@@ -478,22 +501,24 @@ Retry:
 		newTokens    []string
 		successCount atomic.Int64
 		errorCount   atomic.Int64
-		mu           sync.Mutex // guards newTokens and resp.Logs against the per-token goroutines
 	)
 
 	notification := GetIOSNotification(req)
 	client := getApnsClient(cfg, req)
 
-	var wg sync.WaitGroup
+	var (
+		wg sync.WaitGroup
+		mu sync.Mutex // protects resp.Logs and newTokens
+	)
 	for _, token := range req.Tokens {
 		// occupy push slot
 		MaxConcurrentIOSPushes <- struct{}{}
-		wg.Add(1)
-		go func(notification apns2.Notification, token string) {
-			notification.DeviceToken = token
-
+		// copy per goroutine so each push gets its own DeviceToken
+		n := *notification
+		n.DeviceToken = token
+		wg.Go(func() {
 			// send ios notification
-			res, err := client.PushWithContext(ctx, &notification)
+			res, err := client.PushWithContext(ctx, &n)
 			if err != nil || (res != nil && res.StatusCode != http.StatusOK) {
 				if err == nil {
 					// error message:
@@ -504,6 +529,7 @@ Retry:
 				// apns server error
 				errLog := logPush(cfg, core.FailedPush, token, req, err)
 				errorCount.Add(1)
+
 				// We should retry only "retryable" statuses. More info about response:
 				// See https://apple.co/3AdNane (Handling Notification Responses from APNs)
 				retryable := res != nil && res.StatusCode >= http.StatusInternalServerError
@@ -523,8 +549,7 @@ Retry:
 
 			// free push slot
 			<-MaxConcurrentIOSPushes
-			wg.Done()
-		}(*notification, token)
+		})
 	}
 
 	wg.Wait()

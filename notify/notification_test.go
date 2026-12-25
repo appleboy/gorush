@@ -1,9 +1,12 @@
 package notify
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/appleboy/gorush/config"
+	"github.com/appleboy/gorush/core"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -164,4 +167,202 @@ func TestCheckPushConfAllPlatformsValid(t *testing.T) {
 
 	err := CheckPushConf(cfg)
 	require.NoError(t, err)
+}
+
+func testFids(n int) []string {
+	return testTargets("fid", n)
+}
+
+func testTokens(n int) []string {
+	return testTargets("token", n)
+}
+
+func testTargets(prefix string, n int) []string {
+	targets := make([]string, n)
+	for i := range targets {
+		targets[i] = fmt.Sprintf("%s%d", prefix, i)
+	}
+	return targets
+}
+
+func TestCheckMessageFids(t *testing.T) {
+	tests := []struct {
+		name    string
+		req     *PushNotification
+		wantErr string
+	}{
+		{
+			name: "android fids only",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Fids:     []string{"fid1"},
+			},
+		},
+		{
+			name: "android tokens and fids",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   []string{"token1"},
+				Fids:     []string{"fid1"},
+			},
+		},
+		{
+			name: "android topic and fids",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Topic:    "news",
+				Fids:     []string{"fid1"},
+			},
+		},
+		{
+			name: "android combined 500 is allowed",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   testTokens(250),
+				Fids:     testFids(250),
+			},
+		},
+		{
+			name: "android combined over 500 is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   testTokens(300),
+				Fids:     testFids(201),
+			},
+			wantErr: "you can specify up to 500 device registration tokens per invocation",
+		},
+		{
+			name: "android fids over 500 is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Fids:     testFids(501),
+			},
+			wantErr: "you can specify up to 500 device registration tokens per invocation",
+		},
+		{
+			name: "android topic plus 500 targets is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Topic:    "news",
+				Fids:     testFids(500),
+			},
+			wantErr: "you can specify up to 500 device registration tokens per invocation",
+		},
+		{
+			name: "android empty fid is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   []string{"token1"},
+				Fids:     []string{"fid1", ""},
+			},
+			wantErr: "the fid cannot be empty",
+		},
+		{
+			name: "android empty token among valid ones is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   []string{"token1", ""},
+			},
+			wantErr: "the device token cannot be empty",
+		},
+		{
+			name: "ios with fids is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormIos,
+				Tokens:   []string{"x"},
+				Fids:     []string{"abc"},
+			},
+			wantErr: "fids is only supported for Android (FCM)",
+		},
+		{
+			name: "huawei with fids is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormHuawei,
+				Tokens:   []string{"x"},
+				Fids:     []string{"abc"},
+			},
+			wantErr: "fids is only supported for Android (FCM)",
+		},
+		{
+			name: "android with no tokens, fids or topic is rejected",
+			req: &PushNotification{
+				Platform: core.PlatFormAndroid,
+			},
+			wantErr: "please provide at least one device token",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := CheckMessage(tt.req)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestMakeErrorLogsIncludesFids(t *testing.T) {
+	cfg, _ := config.LoadConf()
+	cfg.Log.HideToken = false
+
+	req := &PushNotification{
+		Platform: core.PlatFormAndroid,
+		Tokens:   []string{"t1"},
+		Fids:     []string{"f1", "f2"},
+		Message:  "hello",
+	}
+
+	logs := makeErrorLogs(cfg, req, errors.New("boom"))
+	require.Len(t, logs, 3)
+	for i, want := range []string{"t1", "f1", "f2"} {
+		assert.Equal(t, core.FailedPush, logs[i].Type)
+		assert.Equal(t, want, logs[i].Token)
+	}
+}
+
+func TestSendNotificationRejectsFidsOnNonAndroid(t *testing.T) {
+	for _, platform := range []int{core.PlatFormIos, core.PlatFormHuawei} {
+		cfg, _ := config.LoadConf()
+		cfg.Log.HideToken = false
+		// enabled with no credentials: reaching the platform push would fail
+		// differently, so the error below proves the guard ran first
+		cfg.Ios.Enabled = true
+		cfg.Huawei.Enabled = true
+
+		req := &PushNotification{
+			Platform: platform,
+			Tokens:   []string{"x"},
+			Fids:     []string{"abc"},
+			Message:  "hi",
+		}
+
+		resp, err := SendNotification(t.Context(), req, cfg)
+		require.EqualError(t, err, "fids is only supported for Android (FCM)")
+		require.NotNil(t, resp)
+		require.Len(t, resp.Logs, 2)
+		assert.Equal(t, "x", resp.Logs[0].Token)
+		assert.Equal(t, "abc", resp.Logs[1].Token)
+		for _, l := range resp.Logs {
+			assert.Equal(t, core.FailedPush, l.Type)
+			assert.Equal(t, "fids is only supported for Android (FCM)", l.Error)
+		}
+	}
+}
+
+func TestMakeErrorLogsHidesFids(t *testing.T) {
+	cfg, _ := config.LoadConf()
+	cfg.Log.HideToken = true
+
+	req := &PushNotification{
+		Platform: core.PlatFormAndroid,
+		Fids:     []string{"secret-installation-id"},
+	}
+
+	logs := makeErrorLogs(cfg, req, errors.New("boom"))
+	require.Len(t, logs, 1)
+	assert.NotEqual(t, "secret-installation-id", logs[0].Token)
+	assert.NotContains(t, logs[0].Token, "installation")
 }

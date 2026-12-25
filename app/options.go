@@ -14,9 +14,11 @@ type Options struct {
 
 	// Notification options (for CLI mode)
 	Token   string
+	Fid     string
 	Message string
 	Title   string
 	Topic   string
+	Retry   int
 
 	// Config overrides
 	Conf config.ConfYaml
@@ -54,6 +56,7 @@ func (o *Options) BindFlags() {
 	// Android options
 	flag.StringVar(&o.Conf.Android.KeyPath, "fcm-key", "", "FCM key path configuration for gorush")
 	flag.BoolVar(&o.Conf.Android.Enabled, "android", false, "send android notification")
+	flag.StringVar(&o.Fid, "fid", "", "Firebase Installation ID (Android only)")
 
 	// Huawei options
 	flag.StringVar(&o.Conf.Huawei.AppSecret, "hk", "", "Huawei api key configuration for gorush")
@@ -86,6 +89,12 @@ func (o *Options) BindFlags() {
 	flag.StringVar(&o.Message, "message", "", "notification message")
 	flag.StringVar(&o.Title, "title", "", "notification title")
 	flag.StringVar(&o.Topic, "topic", "", "apns topic in iOS")
+	flag.IntVar(
+		&o.Retry,
+		"retry",
+		0,
+		"retry count for failed sends, overrides platform max_retry config (0 = use config)",
+	)
 
 	// Health check
 	flag.BoolVar(&o.Ping, "ping", false, "ping server")
@@ -95,9 +104,11 @@ func (o *Options) BindFlags() {
 func (o *Options) CLISendOptions() CLISendOptions {
 	return CLISendOptions{
 		Token:   o.Token,
+		Fid:     o.Fid,
 		Message: o.Message,
 		Title:   o.Title,
 		Topic:   o.Topic,
+		Retry:   o.Retry,
 	}
 }
 

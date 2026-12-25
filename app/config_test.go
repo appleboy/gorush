@@ -111,3 +111,13 @@ func TestValidateAndMerge(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, cfg)
 }
+
+func TestValidateAndMerge_NegativeRetry(t *testing.T) {
+	opts := NewOptions()
+	opts.Retry = -1
+
+	cfg, err := ValidateAndMerge(opts)
+	require.Error(t, err)
+	assert.Nil(t, cfg)
+	assert.Contains(t, err.Error(), "--retry")
+}

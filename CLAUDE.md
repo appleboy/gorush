@@ -53,16 +53,20 @@ go test -v -tags sqlite ./notify/...
 go test -v -tags sqlite ./config/...
 ```
 
-The `-tags sqlite` flag is required for all test commands (it's the default build tag).
+The `-tags sqlite` flag is required for all test commands (it's the default build tag). `make test` runs with `-race` (requires cgo); add `-race` when running tests manually for concurrency-related changes.
 
 ### Linting and Formatting
 
 ```bash
-make lint                   # Run golangci-lint (auto-installs if missing)
+make lint                   # Run golangci-lint (pinned in go.tools.mod)
 make fmt                    # Format code with golangci-lint fmt
 ```
 
-Linter config is in `.golangci.yml` (v2 format). Uses golangci-lint v2.
+Linter config is in `.golangci.yml` (v2 format).
+
+### Developer Tools
+
+Tools (golangci-lint, air, protoc-gen-go, protoc-gen-go-grpc) are pinned in `go.tools.mod` and run via `go tool -modfile=go.tools.mod <tool>`, so no global install is needed. Keep the golangci-lint version in `.github/workflows/testing.yml` in sync with `go.tools.mod`. Run `make help` to list all targets.
 
 ### Protocol Buffers
 

@@ -1,7 +1,7 @@
 package notify
 
 import (
-	"context"
+	"errors"
 	"os"
 	"reflect"
 	"testing"
@@ -30,7 +30,7 @@ func TestMissingKeyForInitFCMClient(t *testing.T) {
 	cfg, _ := config.LoadConf()
 	cfg.Android.Credential = ""
 	cfg.Android.KeyPath = ""
-	client, err := InitFCMClient(context.Background(), cfg)
+	client, err := InitFCMClient(t.Context(), cfg)
 
 	assert.Nil(t, client)
 	require.Error(t, err)
@@ -50,49 +50,45 @@ func TestPushToAndroidWrongToken(t *testing.T) {
 	}
 
 	// Android Success count: 0, Failure count: 2
-	resp, err := PushToAndroid(context.Background(), req, cfg)
+	resp, err := PushToAndroid(t.Context(), req, cfg)
 	require.NoError(t, err)
 	assert.Len(t, resp.Logs, 2)
 }
 
-func TestPushToAndroidRightTokenForJSONLog(t *testing.T) {
+// assertPushToAndroidTestToken pushes to FCM_TEST_TOKEN using the given log
+// format. The test token is a well-formed but unregistered FCM token (the
+// router tests rely on this too), so FCM accepts the request and reports one
+// per-token failure, which must be returned as a single failed-push log.
+func assertPushToAndroidTestToken(t *testing.T, logFormat string) {
+	t.Helper()
+
 	cfg, _ := config.LoadConf()
 
 	cfg.Android.Enabled = true
 	cfg.Android.Credential = os.Getenv("FCM_CREDENTIAL")
-	// log for json
-	cfg.Log.Format = "json"
-
-	androidToken := os.Getenv("FCM_TEST_TOKEN")
+	cfg.Log.Format = logFormat
 
 	req := &PushNotification{
-		Tokens:   []string{androidToken},
+		Tokens:   []string{os.Getenv("FCM_TEST_TOKEN")},
 		Platform: core.PlatFormAndroid,
 		Message:  "Welcome",
 	}
 
-	resp, err := PushToAndroid(context.Background(), req, cfg)
+	resp, err := PushToAndroid(t.Context(), req, cfg)
 	require.NoError(t, err)
-	assert.Empty(t, resp.Logs)
+	require.Len(t, resp.Logs, 1)
+	assert.Equal(t, core.FailedPush, resp.Logs[0].Type)
+	assert.Equal(t, "android", resp.Logs[0].Platform)
+	assert.Equal(t, "Welcome", resp.Logs[0].Message)
+	assert.NotEmpty(t, resp.Logs[0].Error)
+}
+
+func TestPushToAndroidRightTokenForJSONLog(t *testing.T) {
+	assertPushToAndroidTestToken(t, "json")
 }
 
 func TestPushToAndroidRightTokenForStringLog(t *testing.T) {
-	cfg, _ := config.LoadConf()
-
-	cfg.Android.Enabled = true
-	cfg.Android.Credential = os.Getenv("FCM_CREDENTIAL")
-
-	androidToken := os.Getenv("FCM_TEST_TOKEN")
-
-	req := &PushNotification{
-		Tokens:   []string{androidToken},
-		Platform: core.PlatFormAndroid,
-		Message:  "Welcome",
-	}
-
-	resp, err := PushToAndroid(context.Background(), req, cfg)
-	require.NoError(t, err)
-	assert.Empty(t, resp.Logs)
+	assertPushToAndroidTestToken(t, "string")
 }
 
 func TestFCMMessage(t *testing.T) {
@@ -131,11 +127,12 @@ func TestFCMMessage(t *testing.T) {
 	req = &PushNotification{
 		Message:  "Test",
 		Platform: core.PlatFormAndroid,
-		Tokens:   make([]string, 501),
+		Tokens:   testTokens(501),
 	}
 
 	err = CheckMessage(req)
-	require.Error(t, err)
+	require.EqualError(t, err,
+		"you can specify up to 500 device registration tokens per invocation")
 
 	// Pass
 	req = &PushNotification{
@@ -363,6 +360,52 @@ func TestSetupFCMSound(t *testing.T) {
 	assert.Equal(t, HIGH, msg.Android.Priority)
 }
 
+func TestSetupFCMSoundWithAndroidConfig(t *testing.T) {
+	tests := []struct {
+		name      string
+		android   *messaging.AndroidConfig
+		wantSound string
+	}{
+		{
+			name:      "android config without notification",
+			android:   &messaging.AndroidConfig{CollapseKey: "key"},
+			wantSound: "alert",
+		},
+		{
+			name: "android notification without sound",
+			android: &messaging.AndroidConfig{
+				Notification: &messaging.AndroidNotification{ChannelID: "alerts"},
+			},
+			wantSound: "alert",
+		},
+		{
+			name: "explicit android sound is kept",
+			android: &messaging.AndroidConfig{
+				Notification: &messaging.AndroidNotification{Sound: "chime"},
+			},
+			wantSound: "chime",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := &PushNotification{
+				Tokens:  []string{"token"},
+				Sound:   "alert",
+				Android: tt.android,
+			}
+
+			messages := GetAndroidNotification(req)
+			assert.Len(t, messages, 1)
+			msg := messages[0]
+			assert.NotNil(t, msg.Android)
+			assert.NotNil(t, msg.Android.Notification)
+			assert.Equal(t, tt.wantSound, msg.Android.Notification.Sound)
+			assert.Equal(t, "alert", msg.APNS.Payload.Aps.Sound)
+		})
+	}
+}
+
 func TestConvertDataToStringMap(t *testing.T) {
 	tests := []struct {
 		name string
@@ -473,4 +516,205 @@ func TestGetAndroidNotificationWithTopicAndTokens(t *testing.T) {
 	assert.Equal(t, "test-topic", messages[0].Topic)
 	assert.Equal(t, "token1", messages[1].Token)
 	assert.Equal(t, "token2", messages[2].Token)
+}
+
+func TestFCMDataOnlyMessageKeepsHighPriority(t *testing.T) {
+	req := &PushNotification{
+		Tokens:   []string{"test-token"},
+		Platform: core.PlatFormAndroid,
+		Priority: "high",
+		Data: map[string]any{
+			"type":    "xcall",
+			"room_id": "t_47189",
+		},
+	}
+
+	messages := GetAndroidNotification(req)
+
+	assert.Len(t, messages, 1)
+	assert.NotNil(t, messages[0].Android)
+	assert.Equal(t, "high", messages[0].Android.Priority)
+}
+
+func TestGetAndroidNotificationWithFids(t *testing.T) {
+	req := &PushNotification{
+		Platform: core.PlatFormAndroid,
+		Fids:     []string{"fid1", "fid2"},
+		Message:  "FID message",
+	}
+
+	messages := GetAndroidNotification(req)
+	require.Len(t, messages, 2)
+	for i, want := range []string{"fid1", "fid2"} {
+		assert.Equal(t, want, messages[i].Fid)
+		assert.Empty(t, messages[i].Token)
+		assert.Empty(t, messages[i].Topic)
+		require.NotNil(t, messages[i].Notification)
+		assert.Equal(t, "FID message", messages[i].Notification.Body)
+	}
+
+	m, err := json.Marshal(messages[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(m), `"fid":"fid1"`)
+	assert.NotContains(t, string(m), `"token"`)
+}
+
+func TestGetAndroidNotificationWithTopicTokensAndFids(t *testing.T) {
+	req := &PushNotification{
+		Platform: core.PlatFormAndroid,
+		Topic:    "test-topic",
+		Tokens:   []string{"token1", "token2"},
+		Fids:     []string{"fid1"},
+		Message:  "Combined message",
+	}
+
+	messages := GetAndroidNotification(req)
+	// topic → tokens → fids
+	require.Len(t, messages, 4)
+	assert.Equal(t, "test-topic", messages[0].Topic)
+	assert.Empty(t, messages[0].Fid)
+	assert.Equal(t, "token1", messages[1].Token)
+	assert.Empty(t, messages[1].Fid)
+	assert.Equal(t, "token2", messages[2].Token)
+	assert.Empty(t, messages[2].Fid)
+	assert.Equal(t, "fid1", messages[3].Fid)
+	assert.Empty(t, messages[3].Token)
+}
+
+// TestGetAndroidNotificationTokensOnlyUnchanged guards backward compatibility:
+// a tokens-only request must serialize to exactly the same FCM message as
+// before FID support was added (still "token", never "fid").
+func TestGetAndroidNotificationTokensOnlyUnchanged(t *testing.T) {
+	req := &PushNotification{
+		Platform: core.PlatFormAndroid,
+		Tokens:   []string{"reg-token"},
+		Title:    "Title",
+		Message:  "Body",
+		Data:     map[string]any{"k": "v"},
+	}
+
+	messages := GetAndroidNotification(req)
+	require.Len(t, messages, 1)
+
+	m, err := json.Marshal(messages[0])
+	require.NoError(t, err)
+	//nolint:testifylint // byte-for-byte equality is the point of this test
+	assert.Equal(
+		t,
+		`{"data":{"k":"v"},"notification":{"title":"Title","body":"Body"},"token":"reg-token"}`,
+		string(m),
+	)
+}
+
+func TestHandleTokenResponsesMapsTokensAndFids(t *testing.T) {
+	cfg, _ := config.LoadConf()
+	cfg.Log.HideToken = false // log the raw identifiers so attribution can be asserted
+	sendErr := errors.New("send failed")
+
+	tests := []struct {
+		name       string
+		tokens     []string
+		fids       []string
+		failed     []int // indexes into the combined tokens+fids responses
+		wantTokens []string
+		wantFids   []string
+	}{
+		{
+			name:   "all succeed",
+			tokens: []string{"t1", "t2"},
+			fids:   []string{"f1"},
+		},
+		{
+			name:       "tokens only, one fails",
+			tokens:     []string{"t1", "t2", "t3"},
+			failed:     []int{1},
+			wantTokens: []string{"t2"},
+		},
+		{
+			name:     "fids only, mixed failures",
+			fids:     []string{"f1", "f2", "f3"},
+			failed:   []int{0, 2},
+			wantFids: []string{"f1", "f3"},
+		},
+		{
+			name:       "mixed, failures on both sides of the boundary",
+			tokens:     []string{"t1", "t2"},
+			fids:       []string{"f1", "f2", "f3"},
+			failed:     []int{1, 2, 4},
+			wantTokens: []string{"t2"},
+			wantFids:   []string{"f1", "f3"},
+		},
+		{
+			name:       "mixed, everything fails",
+			tokens:     []string{"t1"},
+			fids:       []string{"f1"},
+			failed:     []int{0, 1},
+			wantTokens: []string{"t1"},
+			wantFids:   []string{"f1"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := &PushNotification{
+				Platform: core.PlatFormAndroid,
+				Tokens:   tt.tokens,
+				Fids:     tt.fids,
+			}
+
+			res := &messaging.BatchResponse{
+				Responses: make([]*messaging.SendResponse, len(tt.tokens)+len(tt.fids)),
+			}
+			for i := range res.Responses {
+				res.Responses[i] = &messaging.SendResponse{Success: true}
+			}
+			for _, i := range tt.failed {
+				res.Responses[i] = &messaging.SendResponse{Error: sendErr}
+			}
+
+			resp := &ResponsePush{}
+			gotTokens, gotFids := handleTokenResponses(cfg, req, res, resp)
+
+			assert.Equal(t, tt.wantTokens, gotTokens)
+			assert.Equal(t, tt.wantFids, gotFids)
+
+			// failure logs are attributed to the right identifier, in order
+			wantLogged := append(append([]string{}, tt.wantTokens...), tt.wantFids...)
+			require.Len(t, resp.Logs, len(wantLogged))
+			for i, l := range resp.Logs {
+				assert.Equal(t, core.FailedPush, l.Type)
+				assert.Equal(t, wantLogged[i], l.Token)
+			}
+		})
+	}
+}
+
+func TestHandleTopicThenTokenAndFidResponses(t *testing.T) {
+	cfg, _ := config.LoadConf()
+	cfg.Log.HideToken = false
+
+	req := &PushNotification{
+		Platform: core.PlatFormAndroid,
+		Topic:    "news",
+		Tokens:   []string{"t1"},
+		Fids:     []string{"f1", "f2"},
+	}
+	// responses follow GetAndroidNotification order: topic, t1, f1, f2
+	res := &messaging.BatchResponse{
+		Responses: []*messaging.SendResponse{
+			{Success: true},
+			{Success: true},
+			{Error: errors.New("send failed")},
+			{Success: true},
+		},
+	}
+
+	resp := &ResponsePush{}
+	assert.False(t, handleTopicResponse(cfg, req, res, resp))
+
+	gotTokens, gotFids := handleTokenResponses(cfg, req, res, resp)
+	assert.Empty(t, gotTokens)
+	assert.Equal(t, []string{"f1"}, gotFids)
+	require.Len(t, resp.Logs, 1)
+	assert.Equal(t, "f1", resp.Logs[0].Token)
 }

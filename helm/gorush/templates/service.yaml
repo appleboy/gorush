@@ -1,8 +1,8 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .Chart.Name }}
-  namespace: {{ .Chart.Name }}
+  name: {{ include "gorush.fullname" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "gorush.labels" . | nindent 4 }}
 spec:
@@ -12,5 +12,12 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- if .Values.grpc.enabled }}
+    - port: {{ .Values.grpc.port }}
+      targetPort: grpc
+      protocol: TCP
+      name: grpc
+      appProtocol: grpc
+    {{- end }}
   selector:
     {{- include "gorush.selectorLabels" . | nindent 4 }}

@@ -2,9 +2,11 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -150,6 +152,7 @@ func (suite *ConfigTestSuite) TestValidateConfDefault() {
 	// Default-specific assertions
 	suite.Empty(suite.ConfGorushDefault.Core.Address)
 	suite.Empty(suite.ConfGorushDefault.Core.FeedbackHeader)
+	suite.Empty(suite.ConfGorushDefault.Core.FeedbackSecret)
 	suite.False(suite.ConfGorushDefault.Log.HideMessages)
 
 	// Android defaults
@@ -185,6 +188,7 @@ func (suite *ConfigTestSuite) TestValidateConf() {
 	suite.assertCommonConfig(suite.ConfGorush)
 
 	// File-specific assertions
+	suite.Empty(suite.ConfGorush.Core.FeedbackSecret)
 	suite.Len(suite.ConfGorush.Core.FeedbackHeader, 1)
 	suite.Equal(
 		"x-gorush-token:4e989115e09680f44a645519fed6a976",
@@ -228,6 +232,43 @@ func TestLoadConfigFromEnv(t *testing.T) {
 	assert.Equal(t, "http://example.com", ConfGorush.Core.FeedbackURL)
 	assert.Equal(t, "x-api-key:1234567890", ConfGorush.Core.FeedbackHeader[0])
 	assert.Equal(t, "x-auth-key:0987654321", ConfGorush.Core.FeedbackHeader[1])
+}
+
+func TestFeedbackSecretFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_CORE_FEEDBACK_SECRET", "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+
+	conf, err := LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	assert.Equal(t, "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", conf.Core.FeedbackSecret)
+	assert.Equal(t, "[REDACTED]", conf.SanitizedCopy().Core.FeedbackSecret)
+}
+
+func TestAPIAuthTokensFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_TOKENS", "a b")
+
+	conf, err := LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, conf.API.Auth.Tokens)
+}
+
+func TestAPIAuthTokensDefault(t *testing.T) {
+	conf, err := LoadConf()
+	require.NoError(t, err)
+	assert.Empty(t, conf.API.Auth.Tokens)
+
+	conf, err = LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	assert.Empty(t, conf.API.Auth.Tokens)
+}
+
+func TestAPIAuthTokensFromYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auth.yml")
+	content := "api:\n  auth:\n    tokens:\n      - \"token-one\"\n      - \"token-two\"\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	conf, err := LoadConf(path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"token-one", "token-two"}, conf.API.Auth.Tokens)
 }
 
 func TestRedisDBConfiguration(t *testing.T) {
@@ -701,6 +742,10 @@ func TestSanitizedCopy(t *testing.T) {
 	cfg.Android.KeyPath = "/path/to/key.json"
 	cfg.Android.Credential = "fcm-credential"
 	cfg.Huawei.AppSecret = "hms-secret"
+	cfg.Huawei.AppID = "hms-appid"
+	cfg.Core.FeedbackURL = "https://example.com/hook"
+	cfg.Core.FeedbackSecret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+	cfg.API.Auth.Tokens = []string{"token-a", "", "token-b"}
 	cfg.Ios.KeyPath = "/path/to/ios.p8"
 	cfg.Ios.KeyBase64 = "ios-key-data"
 	cfg.Ios.Password = "ios-password"
@@ -728,6 +773,10 @@ func TestSanitizedCopy(t *testing.T) {
 	assert.Equal(t, "[REDACTED]", sanitized.Android.KeyPath)
 	assert.Equal(t, "[REDACTED]", sanitized.Android.Credential)
 	assert.Equal(t, "[REDACTED]", sanitized.Huawei.AppSecret)
+	assert.Equal(t, "[REDACTED]", sanitized.Huawei.AppID)
+	assert.Equal(t, "[REDACTED]", sanitized.Core.FeedbackURL)
+	assert.Equal(t, "[REDACTED]", sanitized.Core.FeedbackSecret)
+	assert.Equal(t, []string{"[REDACTED]", "", "[REDACTED]"}, sanitized.API.Auth.Tokens)
 	assert.Equal(t, "[REDACTED]", sanitized.Ios.KeyPath)
 	assert.Equal(t, "[REDACTED]", sanitized.Ios.KeyBase64)
 	assert.Equal(t, "[REDACTED]", sanitized.Ios.Password)
@@ -749,6 +798,10 @@ func TestSanitizedCopy(t *testing.T) {
 	assert.Equal(t, "fcm-credential", cfg.Android.Credential)
 	assert.Equal(t, "ios-password", cfg.Ios.Password)
 	assert.Equal(t, "stat-pass", cfg.Stat.Redis.Password)
+	assert.Equal(t, "hms-appid", cfg.Huawei.AppID)
+	assert.Equal(t, "https://example.com/hook", cfg.Core.FeedbackURL)
+	assert.Equal(t, "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", cfg.Core.FeedbackSecret)
+	assert.Equal(t, []string{"token-a", "", "token-b"}, cfg.API.Auth.Tokens)
 }
 
 func TestSanitizedCopyEmptyFields(t *testing.T) {
@@ -767,6 +820,10 @@ func TestSanitizedCopyEmptyFields(t *testing.T) {
 	assert.Empty(t, sanitized.Android.KeyPath)
 	assert.Empty(t, sanitized.Android.Credential)
 	assert.Empty(t, sanitized.Huawei.AppSecret)
+	assert.Empty(t, sanitized.Huawei.AppID)
+	assert.Empty(t, sanitized.Core.FeedbackURL)
+	assert.Empty(t, sanitized.Core.FeedbackSecret)
+	assert.Nil(t, sanitized.API.Auth.Tokens)
 	assert.Empty(t, sanitized.Ios.KeyPath)
 	assert.Empty(t, sanitized.Ios.KeyBase64)
 	assert.Empty(t, sanitized.Ios.Password)
@@ -776,4 +833,239 @@ func TestSanitizedCopyEmptyFields(t *testing.T) {
 	assert.Empty(t, sanitized.Queue.Redis.Password)
 	assert.Empty(t, sanitized.Stat.Redis.Username)
 	assert.Empty(t, sanitized.Stat.Redis.Password)
+}
+
+func TestOAuthDefaults(t *testing.T) {
+	for _, path := range []string{"", "testdata/config.yml"} {
+		var (
+			conf *ConfYaml
+			err  error
+		)
+		if path == "" {
+			conf, err = LoadConf()
+		} else {
+			conf, err = LoadConf(path)
+		}
+		require.NoError(t, err)
+		o := conf.API.Auth.OAuth
+		assert.False(t, o.Enabled)
+		assert.Empty(t, o.Issuer)
+		assert.Empty(t, o.Audience)
+		assert.False(t, o.SkipAudience)
+		assert.Empty(t, o.RequiredClaims)
+		assert.Empty(t, o.AllowedClientIDs)
+		assert.Equal(t, 5*time.Second, o.VerifyTimeout)
+		assert.Empty(t, o.Scopes.Push)
+		assert.Empty(t, o.Scopes.Read)
+		require.NoError(t, ValidateConfig(conf))
+	}
+}
+
+func TestOAuthFromYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oauth.yml")
+	content := `api:
+  auth:
+    oauth:
+      enabled: true
+      issuer: "https://idp.example.com"
+      audience: "https://gorush.example.com"
+      required_claims: {type: access, tier: prod}
+      allowed_client_ids: ["svc-a", "svc-b"]
+      verify_timeout: 2s
+      scopes: {push: "push:send", read: "stats:read"}
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	conf, err := LoadConf(path)
+	require.NoError(t, err)
+	o := conf.API.Auth.OAuth
+	assert.True(t, o.Enabled)
+	assert.Equal(t, "https://idp.example.com", o.Issuer)
+	assert.Equal(t, "https://gorush.example.com", o.Audience)
+	assert.Equal(t, map[string]string{"type": "access", "tier": "prod"}, o.RequiredClaims)
+	assert.Equal(t, []string{"svc-a", "svc-b"}, o.AllowedClientIDs)
+	assert.Equal(t, 2*time.Second, o.VerifyTimeout)
+	assert.Equal(t, "push:send", o.Scopes.Push)
+	assert.Equal(t, "stats:read", o.Scopes.Read)
+	require.NoError(t, ValidateConfig(conf))
+}
+
+func TestOAuthFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ENABLED", "true")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ISSUER", "https://idp.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_AUDIENCE", "https://gorush.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SKIP_AUDIENCE", "false")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ALLOWED_CLIENT_IDS", "billing-svc notify-svc")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_VERIFY_TIMEOUT", "7s")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SCOPES_PUSH", "push:send")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SCOPES_READ", "stats:read")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS", "type=access tier=prod")
+
+	conf, err := LoadConf("testdata/config.yml")
+	require.NoError(t, err)
+	o := conf.API.Auth.OAuth
+	assert.True(t, o.Enabled)
+	assert.Equal(t, "https://idp.example.com", o.Issuer)
+	assert.Equal(t, "https://gorush.example.com", o.Audience)
+	assert.False(t, o.SkipAudience)
+	assert.Equal(t, []string{"billing-svc", "notify-svc"}, o.AllowedClientIDs)
+	assert.Equal(t, 7*time.Second, o.VerifyTimeout)
+	assert.Equal(t, "push:send", o.Scopes.Push)
+	assert.Equal(t, "stats:read", o.Scopes.Read)
+	assert.Equal(t, map[string]string{"type": "access", "tier": "prod"}, o.RequiredClaims)
+	require.NoError(t, ValidateConfig(conf))
+}
+
+func TestOAuthSkipAudienceFromEnv(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_OAUTH_SKIP_AUDIENCE", "true")
+	conf, err := LoadConf()
+	require.NoError(t, err)
+	assert.True(t, conf.API.Auth.OAuth.SkipAudience)
+}
+
+func TestOAuthRequiredClaimsEnv(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     string
+		want    map[string]string
+		wantErr string
+	}{
+		{"one pair", "type=access", map[string]string{"type": "access"}, ""},
+		{
+			"two pairs", "type=access tier=prod",
+			map[string]string{"type": "access", "tier": "prod"},
+			"",
+		},
+		{"value with equals", "k=a=b", map[string]string{"k": "a=b"}, ""},
+		{"empty", "", map[string]string{}, ""},
+		{"blank", "   ", map[string]string{}, ""},
+		{"missing equals", "type", nil, `"type"`},
+		{"missing key", "=x", nil, `"=x"`},
+		{"missing value", "type=", nil, `"type="`},
+		{"one bad among good", "type=access tier", nil, `"tier"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GORUSH_API_AUTH_OAUTH_REQUIRED_CLAIMS", tt.env)
+			conf, err := LoadConf("testdata/config.yml")
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "required_claims")
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, conf.API.Auth.OAuth.RequiredClaims)
+		})
+	}
+}
+
+func TestParseRequiredClaims(t *testing.T) {
+	got, err := parseRequiredClaims(map[string]any{"type": "access", "n": 1, "b": true})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"type": "access", "n": "1", "b": "true"}, got)
+
+	got, err = parseRequiredClaims(map[string]string{"type": "access"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"type": "access"}, got)
+
+	got, err = parseRequiredClaims(nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = parseRequiredClaims(42)
+	require.Error(t, err)
+}
+
+func TestValidateOAuth(t *testing.T) {
+	valid := func() SectionAPIAuthOAuth {
+		return SectionAPIAuthOAuth{
+			Enabled:       true,
+			Issuer:        "https://idp.example.com",
+			Audience:      "https://gorush.example.com",
+			VerifyTimeout: 5 * time.Second,
+		}
+	}
+	tests := []struct {
+		name    string
+		mutate  func(o *SectionAPIAuthOAuth)
+		wantErr string
+	}{
+		{"valid", func(o *SectionAPIAuthOAuth) {}, ""},
+		{"disabled ignores everything", func(o *SectionAPIAuthOAuth) {
+			*o = SectionAPIAuthOAuth{}
+		}, ""},
+		{"skip audience", func(o *SectionAPIAuthOAuth) {
+			o.Audience = ""
+			o.SkipAudience = true
+		}, ""},
+		{
+			"rule 1: no issuer",
+			func(o *SectionAPIAuthOAuth) { o.Issuer = " " },
+			"issuer is required",
+		},
+		{
+			"rule 2: no audience", func(o *SectionAPIAuthOAuth) { o.Audience = "" },
+			"audience is required",
+		},
+		{"rule 3: audience and skip", func(o *SectionAPIAuthOAuth) {
+			o.SkipAudience = true
+		}, "mutually exclusive"},
+		{
+			"rule 4: zero timeout", func(o *SectionAPIAuthOAuth) { o.VerifyTimeout = 0 },
+			"verify_timeout",
+		},
+		{"rule 4: negative timeout", func(o *SectionAPIAuthOAuth) {
+			o.VerifyTimeout = -time.Second
+		}, "verify_timeout"},
+		{"rule 4: bare number is nanoseconds", func(o *SectionAPIAuthOAuth) {
+			o.VerifyTimeout = 5
+		}, "too small"},
+		{"rule 4: one millisecond is allowed", func(o *SectionAPIAuthOAuth) {
+			o.VerifyTimeout = time.Millisecond
+		}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o := valid()
+			tt.mutate(&o)
+			err := ValidateOAuth(&o)
+			cfg := &ConfYaml{}
+			cfg.API.Auth.OAuth = o
+			cfgErr := ValidateConfig(cfg)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				require.NoError(t, cfgErr)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+			require.Error(t, cfgErr)
+			assert.Contains(t, cfgErr.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestOAuthVerifyTimeoutEnvZeroFailsValidation(t *testing.T) {
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ENABLED", "true")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_ISSUER", "https://idp.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_AUDIENCE", "https://gorush.example.com")
+	t.Setenv("GORUSH_API_AUTH_OAUTH_VERIFY_TIMEOUT", "0s")
+	conf, err := LoadConf()
+	require.NoError(t, err)
+	require.Error(t, ValidateConfig(conf))
+}
+
+func TestSanitizedCopyKeepsOAuthFields(t *testing.T) {
+	cfg := &ConfYaml{}
+	cfg.API.Auth.Tokens = []string{"s3cret"}
+	cfg.API.Auth.OAuth = SectionAPIAuthOAuth{
+		Enabled:        true,
+		Issuer:         "https://idp.example.com",
+		Audience:       "https://gorush.example.com",
+		RequiredClaims: map[string]string{"type": "access"},
+	}
+	s := cfg.SanitizedCopy()
+	assert.Equal(t, []string{"[REDACTED]"}, s.API.Auth.Tokens)
+	assert.Equal(t, cfg.API.Auth.OAuth, s.API.Auth.OAuth)
 }

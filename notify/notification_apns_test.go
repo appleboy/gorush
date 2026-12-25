@@ -1,10 +1,10 @@
 package notify
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -631,7 +631,7 @@ func TestWrongIosCertificateExt(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "test"
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 
 	require.Error(t, err)
 	assert.Equal(t, "wrong certificate key extension", err.Error())
@@ -639,7 +639,7 @@ func TestWrongIosCertificateExt(t *testing.T) {
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = "abcd"
 	cfg.Ios.KeyType = "abcd"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 
 	require.Error(t, err)
 	assert.Equal(t, "wrong certificate key type", err.Error())
@@ -650,14 +650,14 @@ func TestAPNSClientDevHost(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/certificate-valid.p12"
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = certificateValidP12
 	cfg.Ios.KeyType = "p12"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 }
@@ -668,16 +668,65 @@ func TestAPNSClientProdHost(t *testing.T) {
 	cfg.Ios.Enabled = true
 	cfg.Ios.Production = true
 	cfg.Ios.KeyPath = testKeyPath
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = certificateValidPEM
 	cfg.Ios.KeyType = "pem"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
+}
+
+func TestGetApnsClientDoesNotMutateSharedClient(t *testing.T) {
+	cfg, _ := config.LoadConf()
+
+	cfg.Ios.Enabled = true
+	cfg.Ios.KeyPath = testKeyPath
+	require.NoError(t, InitAPNSClient(t.Context(), cfg))
+	require.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
+
+	tests := []struct {
+		name       string
+		production bool
+		req        PushNotification
+		want       string
+	}{
+		{"request production", false, PushNotification{Production: true}, apns2.HostProduction},
+		{"request development", true, PushNotification{Development: true}, apns2.HostDevelopment},
+		{"config production", true, PushNotification{}, apns2.HostProduction},
+		{"config development", false, PushNotification{}, apns2.HostDevelopment},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg.Ios.Production = tt.production
+			client := getApnsClient(cfg, &tt.req)
+			assert.Equal(t, tt.want, client.Host)
+			assert.Same(t, ApnsClient.HTTPClient, client.HTTPClient)
+			assert.Equal(
+				t,
+				apns2.HostDevelopment,
+				ApnsClient.Host,
+				"shared client host must not change",
+			)
+		})
+	}
+
+	// mix production and development requests across goroutines; -race catches shared writes
+	var wg sync.WaitGroup
+	for i := range 50 {
+		wg.Go(func() {
+			req := &PushNotification{Production: i%2 == 0, Development: i%2 == 1}
+			want := apns2.HostDevelopment
+			if req.Production {
+				want = apns2.HostProduction
+			}
+			assert.Equal(t, want, getApnsClient(cfg, req).Host)
+		})
+	}
+	wg.Wait()
 }
 
 func TestAPNSClientInvaildToken(t *testing.T) {
@@ -685,29 +734,29 @@ func TestAPNSClientInvaildToken(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/authkey-invalid.p8"
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = authkeyInvalidP8
 	cfg.Ios.KeyType = "p8"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	// empty key-id or team-id
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPathP8
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	cfg.Ios.KeyID = testKeyID
 	cfg.Ios.TeamID = ""
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 
 	cfg.Ios.KeyID = ""
 	cfg.Ios.TeamID = testTeamID
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.Error(t, err)
 }
 
@@ -718,12 +767,12 @@ func TestAPNSClientVaildToken(t *testing.T) {
 	cfg.Ios.KeyPath = testKeyPathP8
 	cfg.Ios.KeyID = testKeyID
 	cfg.Ios.TeamID = testTeamID
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	cfg.Ios.Production = true
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 
@@ -732,12 +781,12 @@ func TestAPNSClientVaildToken(t *testing.T) {
 	cfg.Ios.KeyPath = ""
 	cfg.Ios.KeyBase64 = authkeyValidP8
 	cfg.Ios.KeyType = "p8"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	cfg.Ios.Production = true
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostProduction, ApnsClient.Host)
 }
@@ -748,13 +797,20 @@ func TestAPNSClientUseProxy(t *testing.T) {
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = "../certificate/certificate-valid.p12"
 	cfg.Core.HTTPProxy = "http://127.0.0.1:8080"
+
+	// SetProxy replaces the global http.DefaultTransport. Restore the original
+	// so later tests (e.g. FCM, whose OAuth client clones DefaultTransport)
+	// are not affected.
+	origTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origTransport })
+
 	_ = SetProxy(cfg.Core.HTTPProxy)
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 
 	req, _ := http.NewRequestWithContext(
-		context.Background(), http.MethodGet, apns2.HostDevelopment, nil,
+		t.Context(), http.MethodGet, apns2.HostDevelopment, nil,
 	)
 	actualProxyURL, err := ApnsClient.HTTPClient.Transport.(*http.Transport).Proxy(req)
 	require.NoError(t, err)
@@ -765,21 +821,19 @@ func TestAPNSClientUseProxy(t *testing.T) {
 	cfg.Ios.KeyPath = testKeyPathP8
 	cfg.Ios.TeamID = "example.team"
 	cfg.Ios.KeyID = "example.key"
-	err = InitAPNSClient(context.Background(), cfg)
+	err = InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, apns2.HostDevelopment, ApnsClient.Host)
 	assert.NotNil(t, ApnsClient.Token)
 
 	req, _ = http.NewRequestWithContext(
-		context.Background(), http.MethodGet, apns2.HostDevelopment, nil,
+		t.Context(), http.MethodGet, apns2.HostDevelopment, nil,
 	)
 	actualProxyURL, err = ApnsClient.HTTPClient.Transport.(*http.Transport).Proxy(req)
 	require.NoError(t, err)
 
 	expectedProxyURL, _ = url.ParseRequestURI(cfg.Core.HTTPProxy)
 	assert.Equal(t, expectedProxyURL, actualProxyURL)
-
-	http.DefaultTransport.(*http.Transport).Proxy = nil
 }
 
 func TestPushToIOS(t *testing.T) {
@@ -788,7 +842,7 @@ func TestPushToIOS(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPath
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	err = status.InitAppStatus(cfg)
 	require.NoError(t, err)
@@ -803,7 +857,7 @@ func TestPushToIOS(t *testing.T) {
 	}
 
 	// send fail
-	resp, err := PushToIOS(context.Background(), req, cfg)
+	resp, err := PushToIOS(t.Context(), req, cfg)
 	require.NoError(t, err)
 	assert.Len(t, resp.Logs, 2)
 }
@@ -813,7 +867,7 @@ func TestApnsHostFromRequest(t *testing.T) {
 
 	cfg.Ios.Enabled = true
 	cfg.Ios.KeyPath = testKeyPath
-	err := InitAPNSClient(context.Background(), cfg)
+	err := InitAPNSClient(t.Context(), cfg)
 	require.NoError(t, err)
 	err = status.InitAppStatus(cfg)
 	require.NoError(t, err)
@@ -960,15 +1014,23 @@ func TestSetLiveActivityFields(t *testing.T) {
 	staleDate := time.Now().Unix()
 	dismissalDate := staleDate + 100
 	timestamp := time.Now().Unix()
+	relevanceScore := 100.0
 
 	req := &PushNotification{
 		ContentState: D{
-			"score": 10,
+			"homeScore": 1,
+			"awayScore": 0,
 		},
-		StaleDate:     staleDate,
-		DismissalDate: dismissalDate,
-		Event:         "update",
-		Timestamp:     timestamp,
+		StaleDate:      staleDate,
+		DismissalDate:  dismissalDate,
+		Event:          "update",
+		Timestamp:      timestamp,
+		AttributesType: "FootballMatchAttributes",
+		Attributes: D{
+			"homeTeam": "Team 1",
+			"awayTeam": "Team 2",
+		},
+		RelevanceScore: &relevanceScore,
 	}
 
 	notification := GetIOSNotification(req)
@@ -978,10 +1040,60 @@ func TestSetLiveActivityFields(t *testing.T) {
 	gotStaleDate, _ := jsonparser.GetInt(data, "aps", "stale-date")
 	gotEvent, _ := jsonparser.GetString(data, "aps", "event")
 	gotTimestamp, _ := jsonparser.GetInt(data, "aps", "timestamp")
+	gotAttributesType, _ := jsonparser.GetString(data, "aps", "attributes-type")
+	gotHomeTeam, _ := jsonparser.GetString(data, "aps", "attributes", "homeTeam")
+	gotRelevanceScore, _ := jsonparser.GetFloat(data, "aps", "relevance-score")
 
 	assert.Equal(t, staleDate, gotStaleDate)
 	assert.Equal(t, "update", gotEvent)
 	assert.Equal(t, timestamp, gotTimestamp)
+	assert.Equal(t, "FootballMatchAttributes", gotAttributesType)
+	assert.Equal(t, "Team 1", gotHomeTeam)
+	assert.InDelta(t, relevanceScore, gotRelevanceScore, 0.01)
+}
+
+func TestLiveActivityPushToStart(t *testing.T) {
+	timestamp := time.Now().Unix()
+
+	req := &PushNotification{
+		PushType:  "liveactivity",
+		Topic:     "com.example.app.push-type.liveactivity",
+		Event:     "start",
+		Timestamp: timestamp,
+		ContentState: D{
+			"homeScore": 0,
+			"awayScore": 0,
+			"minute":    1,
+			"period":    "1H",
+		},
+		AttributesType: "FootballMatchAttributes",
+		Attributes: D{
+			"homeTeam": "Team 1",
+			"awayTeam": "Team 2",
+			"league":   "Premier League",
+		},
+		Alert: Alert{
+			Title: "Team 1 vs Team 2",
+			Body:  "Kick-off! The match has started.",
+		},
+	}
+
+	notification := GetIOSNotification(req)
+	assert.Equal(t, apns2.EPushType("liveactivity"), notification.PushType)
+	assert.Equal(t, "com.example.app.push-type.liveactivity", notification.Topic)
+
+	dump, err := json.Marshal(notification.Payload)
+	require.NoError(t, err)
+
+	gotEvent, _ := jsonparser.GetString(dump, "aps", "event")
+	gotAttributesType, _ := jsonparser.GetString(dump, "aps", "attributes-type")
+	gotHomeTeam, _ := jsonparser.GetString(dump, "aps", "attributes", "homeTeam")
+	gotTitle, _ := jsonparser.GetString(dump, "aps", "alert", "title")
+
+	assert.Equal(t, "start", gotEvent)
+	assert.Equal(t, "FootballMatchAttributes", gotAttributesType)
+	assert.Equal(t, "Team 1", gotHomeTeam)
+	assert.Equal(t, "Team 1 vs Team 2", gotTitle)
 }
 
 func TestSetNotificationPriority(t *testing.T) {

@@ -1,14 +1,11 @@
 {{- if .Values.ingress.enabled -}}
+{{- $fullName := include "gorush.fullname" . -}}
 {{- $svcPort := .Values.service.port -}}
-{{- if semverCompare ">=1.14-0" .Capabilities.KubeVersion.GitVersion -}}
 apiVersion: networking.k8s.io/v1
-{{- else -}}
-apiVersion: extensions/v1beta1
-{{- end }}
 kind: Ingress
 metadata:
-  name: {{ .Chart.Name }}
-  namespace: {{ .Chart.Name }}
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "gorush.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
@@ -16,6 +13,9 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
   {{- if .Values.ingress.tls }}
   tls:
     {{- range .Values.ingress.tls }}
@@ -33,12 +33,12 @@ spec:
         paths:
           {{- range .paths }}
           - path: {{ .path }}
-            pathType: Prefix
+            pathType: {{ .pathType | default "Prefix" }}
             backend:
               service:
-                name: gorush
+                name: {{ $fullName }}
                 port:
                   number: {{ $svcPort }}
           {{- end }}
     {{- end }}
-  {{- end }}
+{{- end }}

@@ -6,7 +6,7 @@ replicaCount: 1
 
 image:
   repository: appleboy/gorush
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
   tag: ""
 
@@ -25,39 +25,170 @@ serviceAccount:
 
 podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+podLabels: {}
 
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+# The image runs as the non-root user "gorush" (uid/gid 1000).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+# The root filesystem is read-only; /home/gorush (the working directory) is an
+# emptyDir, so file-based stats engines still work but lose data on restart.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+priorityClassName: ""
+
+# Keep this above core.shutdown_timeout (default 30s) so in-flight
+# notifications can drain on shutdown.
+terminationGracePeriodSeconds: 45
+
+# Probe paths assume the default api.health_uri (/healthz).
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 2
+  failureThreshold: 30
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 15
+  timeoutSeconds: 3
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 3
 
 service:
   type: ClusterIP
   port: 8088
 
+# gRPC server (also exposed on the Service when enabled).
+# gRPC Send requires the same bearer token as the HTTP API when auth is enabled.
+grpc:
+  enabled: false
+  port: 9000
+
+# gorush config.yml content, see config/testdata/config.yml for every option.
+# Rendered into the ConfigMap and mounted at /etc/gorush/config.yml.
+# Environment variables set by this chart (stats.engine, redis, auth, feedback,
+# grpc, extraEnv) take precedence over the same keys here.
+# Do not put secrets in this block: it is stored in a ConfigMap and served by
+# GET /api/config. Use credentials or extraEnv with secretKeyRef instead.
+config: {}
+  # ios:
+  #   enabled: true
+  #   key_path: /etc/gorush/credentials/apns.p8
+  #   key_type: p8
+  #   key_id: ABC123DEFG
+  #   team_id: DEF123GHIJ
+  #   production: true
+  # android:
+  #   enabled: true
+  #   key_path: /etc/gorush/credentials/fcm.json
+  # queue:
+  #   engine: redis
+  #   redis:
+  #     addr: redis-master:6379
+
+# Push credential files (APNS .p8/.pem key, FCM service account JSON), stored in
+# a Secret and mounted read-only at mountPath. Reference them from config, e.g.
+# ios.key_path: /etc/gorush/credentials/apns.p8
+credentials:
+  # Map of file name to file content, for example:
+  #   helm install gorush ./helm/gorush \
+  #     --set-file credentials.files.apns\.p8=./AuthKey_ABC123DEFG.p8 \
+  #     --set-file credentials.files.fcm\.json=./firebase-adminsdk.json
+  # Binary files such as .p12 should go through existingSecret.
+  files: {}
+  # Use an existing Secret instead of credentials.files; every key becomes a file.
+  existingSecret: ""
+  mountPath: /etc/gorush/credentials
+
 stats:
+  # memory keeps counters per pod; use redis (see below) to share them across replicas.
   engine: memory
 
+# Optional bearer-token authentication for the HTTP API and gRPC Send.
+# When at least one token is set, every endpoint except /healthz, /version and /
+# requires "Authorization: Bearer <token>". Leave empty to disable (not recommended).
+auth:
+  # Tokens stored in a Secret created by this chart. Tokens must not contain spaces.
+  # Prefer passing them at install time, for example:
+  #   helm install gorush ./helm/gorush --set auth.tokens[0]=$(openssl rand -hex 32)
+  tokens: []
+  # Use an existing Secret instead of auth.tokens. The key must hold one token,
+  # or several tokens separated by spaces.
+  existingSecret: ""
+  existingSecretKey: tokens
+
+# Optional Standard Webhooks signing for feedback webhook requests
+# (core.feedback_hook_url). When set, every feedback request carries
+# webhook-id, webhook-timestamp and webhook-signature headers.
+feedback:
+  # Signing secret stored in a Secret created by this chart.
+  # Format: "whsec_" + base64. Prefer passing it at install time, for example:
+  #   helm install gorush ./helm/gorush --set feedback.secret="whsec_$(openssl rand -base64 32)"
+  secret: ""
+  # Use an existing Secret instead of feedback.secret.
+  existingSecret: ""
+  existingSecretKey: secret
+
+# External Redis used by the stats engine (set stats.engine=redis as well).
+# This chart does not deploy Redis; point host/port at an existing instance.
 redis:
   enabled: false
   host: redis
   port: 6379
+  # Password stored in a Secret created by this chart.
+  password: ""
+  # Use an existing Secret instead of redis.password.
+  existingSecret: ""
+  existingSecretKey: password
 
 ingress:
   enabled: false
+  className: ""
   annotations: {}
   hosts:
     - host: gorush.example.com
       paths:
         - path: /
+          pathType: Prefix
   tls: []
 
+# Set requests when enabling autoscaling: the HPA computes utilization against them.
 resources: {}
+  # requests:
+  #   cpu: 100m
+  #   memory: 128Mi
+  # limits:
+  #   memory: 512Mi
+
+# Additional environment variables, e.g. a secret for the Redis queue:
+#   - name: GORUSH_QUEUE_REDIS_PASSWORD
+#     valueFrom:
+#       secretKeyRef:
+#         name: redis
+#         key: password
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
 
 autoscaling:
   enabled: false
@@ -66,7 +197,23 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
+podDisruptionBudget:
+  enabled: false
+  # Set exactly one of minAvailable or maxUnavailable.
+  minAvailable: 1
+  # maxUnavailable: 1
+
 nodeSelector: {}
+
+# Rendered with tpl, so the chart's selector labels can be referenced:
+#   - maxSkew: 1
+#     topologyKey: topology.kubernetes.io/zone
+#     whenUnsatisfiable: ScheduleAnyway
+#     labelSelector:
+#       matchLabels:
+#         app.kubernetes.io/name: gorush
+#         app.kubernetes.io/instance: "{{ .Release.Name }}"
+topologySpreadConstraints: []
 
 tolerations: []
 

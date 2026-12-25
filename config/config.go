@@ -2,14 +2,17 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
@@ -51,6 +54,7 @@ type SectionCore struct {
 	FeedbackURL     string   `yaml:"feedback_hook_url"`
 	FeedbackTimeout int64    `yaml:"feedback_timeout"`
 	FeedbackHeader  []string `yaml:"feedback_header"`
+	FeedbackSecret  string   `yaml:"feedback_secret"`
 }
 
 // SectionAutoTLS support Let's Encrypt setting.
@@ -62,13 +66,43 @@ type SectionAutoTLS struct {
 
 // SectionAPI is sub section of config.
 type SectionAPI struct {
-	PushURI    string `yaml:"push_uri"`
-	StatGoURI  string `yaml:"stat_go_uri"`
-	StatAppURI string `yaml:"stat_app_uri"`
-	ConfigURI  string `yaml:"config_uri"`
-	SysStatURI string `yaml:"sys_stat_uri"`
-	MetricURI  string `yaml:"metric_uri"`
-	HealthURI  string `yaml:"health_uri"`
+	PushURI    string         `yaml:"push_uri"`
+	StatGoURI  string         `yaml:"stat_go_uri"`
+	StatAppURI string         `yaml:"stat_app_uri"`
+	ConfigURI  string         `yaml:"config_uri"`
+	SysStatURI string         `yaml:"sys_stat_uri"`
+	MetricURI  string         `yaml:"metric_uri"`
+	HealthURI  string         `yaml:"health_uri"`
+	Auth       SectionAPIAuth `yaml:"auth"`
+}
+
+// SectionAPIAuth is sub section of SectionAPI for optional bearer-token auth.
+// When Tokens contains at least one non-empty value, protected HTTP endpoints
+// and the gRPC Send call require "Authorization: Bearer <token>".
+type SectionAPIAuth struct {
+	Tokens []string            `yaml:"tokens"`
+	OAuth  SectionAPIAuthOAuth `yaml:"oauth"`
+}
+
+// SectionAPIAuthOAuth configures OAuth 2.0 resource-server mode: JWT access
+// tokens are verified offline against the issuer's JWKS. Static tokens keep
+// working alongside it.
+type SectionAPIAuthOAuth struct {
+	Enabled          bool                      `yaml:"enabled"`
+	Issuer           string                    `yaml:"issuer"`
+	Audience         string                    `yaml:"audience"`
+	SkipAudience     bool                      `yaml:"skip_audience"`
+	RequiredClaims   map[string]string         `yaml:"required_claims"`
+	AllowedClientIDs []string                  `yaml:"allowed_client_ids"`
+	VerifyTimeout    time.Duration             `yaml:"verify_timeout"`
+	Scopes           SectionAPIAuthOAuthScopes `yaml:"scopes"`
+}
+
+// SectionAPIAuthOAuthScopes names the OAuth scope each route group requires.
+// An empty value disables the scope check for that group.
+type SectionAPIAuthOAuthScopes struct {
+	Push string `yaml:"push"`
+	Read string `yaml:"read"`
 }
 
 // SectionAndroid is sub section of config.
@@ -211,6 +245,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("core.sync", false)
 	v.SetDefault("core.feedback_hook_url", "")
 	v.SetDefault("core.feedback_timeout", 10)
+	v.SetDefault("core.feedback_secret", "")
 	v.SetDefault("core.mode", "release")
 	v.SetDefault("core.ssl", false)
 	v.SetDefault("core.cert_path", "cert.pem")
@@ -233,6 +268,16 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("api.sys_stat_uri", "/sys/stats")
 	v.SetDefault("api.metric_uri", "/metrics")
 	v.SetDefault("api.health_uri", "/healthz")
+	v.SetDefault("api.auth.tokens", []string{})
+	v.SetDefault("api.auth.oauth.enabled", false)
+	v.SetDefault("api.auth.oauth.issuer", "")
+	v.SetDefault("api.auth.oauth.audience", "")
+	v.SetDefault("api.auth.oauth.skip_audience", false)
+	v.SetDefault("api.auth.oauth.required_claims", map[string]string{})
+	v.SetDefault("api.auth.oauth.allowed_client_ids", []string{})
+	v.SetDefault("api.auth.oauth.verify_timeout", 5*time.Second)
+	v.SetDefault("api.auth.oauth.scopes.push", "")
+	v.SetDefault("api.auth.oauth.scopes.read", "")
 
 	// Android
 	v.SetDefault("android.enabled", true)
@@ -349,7 +394,15 @@ func LoadConf(confPath ...string) (*ConfYaml, error) {
 func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	conf := &ConfYaml{}
 
-	err := v.Unmarshal(conf, func(dc *mapstructure.DecoderConfig) {
+	// An env var for a map-typed key reaches viper as a plain string, which
+	// Unmarshal cannot decode into map[string]string. Parse it first.
+	requiredClaims, err := parseRequiredClaims(v.Get("api.auth.oauth.required_claims"))
+	if err != nil {
+		return nil, err
+	}
+	v.Set("api.auth.oauth.required_claims", requiredClaims)
+
+	err = v.Unmarshal(conf, func(dc *mapstructure.DecoderConfig) {
 		dc.TagName = "yaml"
 	})
 	if err != nil {
@@ -359,6 +412,10 @@ func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	// GetStringSlice handles space-delimited env vars (e.g., "key1:val1 key2:val2")
 	// which Unmarshal does not split automatically
 	conf.Core.FeedbackHeader = v.GetStringSlice("core.feedback_header")
+	conf.API.Auth.Tokens = v.GetStringSlice("api.auth.tokens")
+	conf.API.Auth.OAuth.AllowedClientIDs = v.GetStringSlice("api.auth.oauth.allowed_client_ids")
+	conf.API.Auth.OAuth.VerifyTimeout = v.GetDuration("api.auth.oauth.verify_timeout")
+	conf.API.Auth.OAuth.RequiredClaims = requiredClaims
 
 	if conf.Core.WorkerNum == 0 {
 		conf.Core.WorkerNum = int64(runtime.NumCPU())
@@ -369,6 +426,77 @@ func loadConfigFromViper(v *viper.Viper) (*ConfYaml, error) {
 	}
 
 	return conf, nil
+}
+
+// parseRequiredClaims normalizes api.auth.oauth.required_claims. A YAML map
+// has its values converted to strings. A string (the env var form) is split
+// on whitespace into "key=value" items; a malformed item is an error. An
+// empty string or nil yields an empty map.
+func parseRequiredClaims(raw any) (map[string]string, error) {
+	out := map[string]string{}
+	switch val := raw.(type) {
+	case nil:
+		return out, nil
+	case string:
+		for item := range strings.FieldsSeq(val) {
+			key, value, found := strings.Cut(item, "=")
+			key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+			if !found || key == "" || value == "" {
+				return nil, fmt.Errorf(
+					"invalid api.auth.oauth.required_claims item %q: want key=value", item,
+				)
+			}
+			out[key] = value
+		}
+		return out, nil
+	case map[string]string:
+		maps.Copy(out, val)
+		return out, nil
+	case map[string]any:
+		for k, v := range val {
+			out[k] = fmt.Sprint(v)
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf(
+			"invalid api.auth.oauth.required_claims: want a map or key=value list, got %T", raw,
+		)
+	}
+}
+
+// ValidateOAuth checks api.auth.oauth for settings that would make gorush
+// start in a broken or unsafe state. It does no network I/O.
+func ValidateOAuth(o *SectionAPIAuthOAuth) error {
+	if !o.Enabled {
+		return nil
+	}
+	if strings.TrimSpace(o.Issuer) == "" {
+		return errors.New("api.auth.oauth.issuer is required when api.auth.oauth.enabled is true")
+	}
+	audience := strings.TrimSpace(o.Audience)
+	if audience == "" && !o.SkipAudience {
+		return errors.New(
+			"api.auth.oauth.audience is required when api.auth.oauth.enabled is true " +
+				"(set api.auth.oauth.skip_audience to opt out)",
+		)
+	}
+	if audience != "" && o.SkipAudience {
+		return errors.New(
+			"api.auth.oauth.audience and api.auth.oauth.skip_audience are mutually exclusive",
+		)
+	}
+	if o.VerifyTimeout <= 0 {
+		return fmt.Errorf("api.auth.oauth.verify_timeout must be positive, got %s", o.VerifyTimeout)
+	}
+	// A bare integer such as "verify_timeout: 5" decodes as nanoseconds,
+	// which would time out every verification.
+	if o.VerifyTimeout < time.Millisecond {
+		return fmt.Errorf(
+			"api.auth.oauth.verify_timeout %s is too small; use a unit such as 5s",
+			o.VerifyTimeout,
+		)
+	}
+	return nil
 }
 
 // ValidatePort validates that a port string is within valid range
@@ -455,6 +583,10 @@ func ValidateConfig(cfg *ConfYaml) error {
 		}
 	}
 
+	if err := ValidateOAuth(&cfg.API.Auth.OAuth); err != nil {
+		return fmt.Errorf("invalid OAuth config: %w", err)
+	}
+
 	return nil
 }
 
@@ -468,14 +600,12 @@ func (c *ConfYaml) SanitizedCopy() *ConfYaml {
 	sanitized.Core.HTTPProxy = redact(c.Core.HTTPProxy)
 	sanitized.Core.CertPath = redact(c.Core.CertPath)
 	sanitized.Core.KeyPath = redact(c.Core.KeyPath)
-	if len(c.Core.FeedbackHeader) > 0 {
-		sanitized.Core.FeedbackHeader = make([]string, len(c.Core.FeedbackHeader))
-		for i, v := range c.Core.FeedbackHeader {
-			if v != "" {
-				sanitized.Core.FeedbackHeader[i] = "[REDACTED]"
-			}
-		}
-	}
+	sanitized.Core.FeedbackURL = redact(c.Core.FeedbackURL)
+	sanitized.Core.FeedbackHeader = redactSlice(c.Core.FeedbackHeader)
+	sanitized.Core.FeedbackSecret = redact(c.Core.FeedbackSecret)
+
+	// API auth
+	sanitized.API.Auth.Tokens = redactSlice(c.API.Auth.Tokens)
 
 	// Android
 	sanitized.Android.KeyPath = redact(c.Android.KeyPath)
@@ -483,6 +613,7 @@ func (c *ConfYaml) SanitizedCopy() *ConfYaml {
 
 	// Huawei
 	sanitized.Huawei.AppSecret = redact(c.Huawei.AppSecret)
+	sanitized.Huawei.AppID = redact(c.Huawei.AppID)
 
 	// iOS
 	sanitized.Ios.KeyPath = redact(c.Ios.KeyPath)
@@ -507,4 +638,17 @@ func redact(s string) string {
 		return "[REDACTED]"
 	}
 	return ""
+}
+
+// redactSlice returns a new slice with every non-empty element redacted.
+// It returns nil for an empty input so the original slice is never shared.
+func redactSlice(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = redact(v)
+	}
+	return out
 }

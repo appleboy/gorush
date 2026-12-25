@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/appleboy/gorush/app"
+	"github.com/appleboy/gorush/auth"
 	"github.com/appleboy/gorush/config"
 	"github.com/appleboy/gorush/logx"
 	"github.com/appleboy/gorush/notify"
@@ -64,6 +65,10 @@ func main() {
 		}
 	}
 
+	if err = notify.InitFeedbackClient(cfg); err != nil {
+		logx.LogError.Fatal(err)
+	}
+
 	g := graceful.NewManager(
 		graceful.WithLogger(logx.QueueLogger()),
 	)
@@ -84,6 +89,13 @@ func main() {
 	}
 
 	if err = notify.CheckPushConf(cfg); err != nil {
+		logx.LogError.Fatal(err)
+	}
+
+	// Build the authenticator once and share it between HTTP and gRPC. With
+	// OAuth enabled this runs OIDC discovery and fails closed on error.
+	authenticator, err := auth.New(g.ShutdownContext(), cfg)
+	if err != nil {
 		logx.LogError.Fatal(err)
 	}
 
@@ -133,11 +145,11 @@ func main() {
 	}
 
 	g.AddRunningJob(func(ctx context.Context) error {
-		return router.RunHTTPServer(ctx, cfg, q)
+		return router.RunHTTPServer(ctx, cfg, q, authenticator)
 	})
 
 	g.AddRunningJob(func(ctx context.Context) error {
-		return rpc.RunGRPCServer(ctx, cfg)
+		return rpc.RunGRPCServer(ctx, cfg, authenticator)
 	})
 
 	<-g.Done()
@@ -170,21 +182,25 @@ Server Options:
     --proxy <proxy>                  Proxy URL
     --pid <pid path>                 Process identifier path
     --redis-addr <redis addr>        Redis addr (default: localhost:6379)
-    --ping                           healthy check command for container
+    --ping                           Health check command for containers
 iOS Options:
-    -i, --key <file>                 certificate key file path
-    -P, --password <password>        certificate key password
-    --ios                            enabled iOS (default: false)
+    -i, --key <file>                 Certificate or auth key file path (.pem, .p12 or .p8)
+    -P, --password <password>        Certificate key password
+    --key-id <key id>                Key ID for a .p8 auth key
+    --team-id <team id>              Team ID for a .p8 auth key
+    --ios                            Enable iOS (default: false)
     --production                     iOS production mode (default: false)
 Android Options:
     --fcm-key <fcm_key_path>         FCM Credentials Key Path
-    --android                        enabled android (default: false)
+    --android                        Enable Android (default: false)
+    --fid <fid>                      Firebase Installation ID (Android only, not a registration token)
 Huawei Options:
     -hk, --hmskey <hms_key>          HMS App Secret
     -hid, --hmsid <hms_id>           HMS App ID
-    --huawei                         enabled huawei (default: false)
+    --huawei                         Enable Huawei (default: false)
 Common Options:
     --topic <topic>                  iOS, Android or Huawei topic message
+    --retry <count>                  Retry count for failed sends (overrides max_retry config)
     -h, --help                       Show this message
     -V, --version                    Show version
 `
@@ -217,9 +233,9 @@ func handleCLINotification(ctx context.Context, cfg *config.ConfYaml, opts *app.
 // agent is in an unhealthy state.
 func pinger(ctx context.Context, cfg *config.ConfYaml) error {
 	transport := &http.Transport{
-		Dial: (&net.Dialer{
+		DialContext: (&net.Dialer{
 			Timeout: 5 * time.Second,
-		}).Dial,
+		}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
 	}
 	client := &http.Client{

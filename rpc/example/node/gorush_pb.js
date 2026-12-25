@@ -13,13 +13,7 @@
 
 var jspb = require('google-protobuf');
 var goog = jspb;
-var global =
-    (typeof globalThis !== 'undefined' && globalThis) ||
-    (typeof window !== 'undefined' && window) ||
-    (typeof global !== 'undefined' && global) ||
-    (typeof self !== 'undefined' && self) ||
-    (function () { return this; }).call(null) ||
-    Function('return this')();
+var global = globalThis;
 
 var google_protobuf_struct_pb = require('google-protobuf/google/protobuf/struct_pb.js');
 goog.object.extend(proto, google_protobuf_struct_pb);
@@ -218,7 +212,7 @@ titlelocargsList: (f = jspb.Message.getRepeatedField(msg, 10)) == null ? undefin
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.proto.Alert}
  */
 proto.proto.Alert.deserializeBinary = function(bytes) {
@@ -243,43 +237,43 @@ proto.proto.Alert.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setTitle(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setBody(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setSubtitle(value);
       break;
     case 4:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setAction(value);
       break;
     case 5:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setActionlockey(value);
       break;
     case 6:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setLaunchimage(value);
       break;
     case 7:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setLockey(value);
       break;
     case 8:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setTitlelockey(value);
       break;
     case 9:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addLocargs(value);
       break;
     case 10:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addTitlelocargs(value);
       break;
     default:
@@ -608,7 +602,7 @@ proto.proto.Alert.prototype.clearTitlelocargsList = function() {
  * @private {!Array<number>}
  * @const
  */
-proto.proto.NotificationRequest.repeatedFields_ = [1];
+proto.proto.NotificationRequest.repeatedFields_ = [1,21];
 
 
 
@@ -660,7 +654,8 @@ priority: jspb.Message.getFieldWithDefault(msg, 16, 0),
 id: jspb.Message.getFieldWithDefault(msg, 17, ""),
 pushtype: jspb.Message.getFieldWithDefault(msg, 18, ""),
 development: jspb.Message.getBooleanFieldWithDefault(msg, 19, false),
-fcmoptions: (f = msg.getFcmoptions()) && proto.proto.FCMOptions.toObject(includeInstance, f)
+fcmoptions: (f = msg.getFcmoptions()) && proto.proto.FCMOptions.toObject(includeInstance, f),
+fidsList: (f = jspb.Message.getRepeatedField(msg, 21)) == null ? undefined : f
   };
 
   if (includeInstance) {
@@ -673,7 +668,7 @@ fcmoptions: (f = msg.getFcmoptions()) && proto.proto.FCMOptions.toObject(include
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.proto.NotificationRequest}
  */
 proto.proto.NotificationRequest.deserializeBinary = function(bytes) {
@@ -698,7 +693,7 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addTokens(value);
       break;
     case 2:
@@ -706,19 +701,19 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       msg.setPlatform(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     case 4:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setTitle(value);
       break;
     case 5:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setTopic(value);
       break;
     case 6:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setKey(value);
       break;
     case 7:
@@ -726,7 +721,7 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       msg.setBadge(value);
       break;
     case 8:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCategory(value);
       break;
     case 9:
@@ -735,7 +730,7 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       msg.setAlert(value);
       break;
     case 10:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setSound(value);
       break;
     case 11:
@@ -743,7 +738,7 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       msg.setContentavailable(value);
       break;
     case 12:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setThreadid(value);
       break;
     case 13:
@@ -756,7 +751,7 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       msg.setData(value);
       break;
     case 15:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setImage(value);
       break;
     case 16:
@@ -764,11 +759,11 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       msg.setPriority(value);
       break;
     case 17:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setId(value);
       break;
     case 18:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setPushtype(value);
       break;
     case 19:
@@ -779,6 +774,10 @@ proto.proto.NotificationRequest.deserializeBinaryFromReader = function(msg, read
       var value = new proto.proto.FCMOptions;
       reader.readMessage(value,proto.proto.FCMOptions.deserializeBinaryFromReader);
       msg.setFcmoptions(value);
+      break;
+    case 21:
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
+      msg.addFids(value);
       break;
     default:
       reader.skipField();
@@ -950,6 +949,13 @@ proto.proto.NotificationRequest.serializeBinaryToWriter = function(message, writ
       20,
       f,
       proto.proto.FCMOptions.serializeBinaryToWriter
+    );
+  }
+  f = message.getFidsList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      21,
+      f
     );
   }
 };
@@ -1399,6 +1405,43 @@ proto.proto.NotificationRequest.prototype.hasFcmoptions = function() {
 };
 
 
+/**
+ * repeated string fids = 21;
+ * @return {!Array<string>}
+ */
+proto.proto.NotificationRequest.prototype.getFidsList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 21));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.proto.NotificationRequest} returns this
+ */
+proto.proto.NotificationRequest.prototype.setFidsList = function(value) {
+  return jspb.Message.setField(this, 21, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.proto.NotificationRequest} returns this
+ */
+proto.proto.NotificationRequest.prototype.addFids = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 21, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.proto.NotificationRequest} returns this
+ */
+proto.proto.NotificationRequest.prototype.clearFidsList = function() {
+  return this.setFidsList([]);
+};
+
+
 
 
 
@@ -1444,7 +1487,7 @@ analyticslabel: jspb.Message.getFieldWithDefault(msg, 1, "")
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.proto.FCMOptions}
  */
 proto.proto.FCMOptions.deserializeBinary = function(bytes) {
@@ -1469,7 +1512,7 @@ proto.proto.FCMOptions.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setAnalyticslabel(value);
       break;
     default:
@@ -1575,7 +1618,7 @@ counts: jspb.Message.getFieldWithDefault(msg, 2, 0)
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.proto.NotificationReply}
  */
 proto.proto.NotificationReply.deserializeBinary = function(bytes) {
@@ -1734,7 +1777,7 @@ service: jspb.Message.getFieldWithDefault(msg, 1, "")
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.proto.HealthCheckRequest}
  */
 proto.proto.HealthCheckRequest.deserializeBinary = function(bytes) {
@@ -1759,7 +1802,7 @@ proto.proto.HealthCheckRequest.deserializeBinaryFromReader = function(msg, reade
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setService(value);
       break;
     default:
@@ -1864,7 +1907,7 @@ status: jspb.Message.getFieldWithDefault(msg, 1, 0)
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.proto.HealthCheckResponse}
  */
 proto.proto.HealthCheckResponse.deserializeBinary = function(bytes) {

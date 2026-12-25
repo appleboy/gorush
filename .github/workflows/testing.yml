@@ -19,7 +19,8 @@ jobs:
       - name: check golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.7
+          # keep in sync with golangci-lint in go.tools.mod
+          version: v2.15
           args: --verbose
 
       - uses: hadolint/hadolint-action@v3.3.0
