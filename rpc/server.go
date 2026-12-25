@@ -121,10 +121,6 @@ func newPushNotification(in *proto.NotificationRequest) *notify.PushNotification
 		notification.Badge = &badge
 	}
 
-	if in.Topic != "" && in.Platform == core.PlatFormAndroid {
-		notification.Topic = in.Topic
-	}
-
 	if in.Alert != nil {
 		notification.Alert = notify.Alert{
 			Title:        in.Alert.Title,

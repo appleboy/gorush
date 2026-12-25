@@ -373,10 +373,10 @@ func markFailedNotification(
 	reason string,
 ) []logx.LogPushEntry {
 	logx.LogError.Error(reason)
-	logs := make([]logx.LogPushEntry, 0)
 	targets := make([]string, 0, len(notification.Tokens)+len(notification.Fids))
 	targets = append(targets, notification.Tokens...)
 	targets = append(targets, notification.Fids...)
+	logs := make([]logx.LogPushEntry, 0, len(targets))
 	for _, token := range targets {
 		logs = append(logs, logx.GetLogPushEntry(&logx.InputLog{
 			ID:        notification.ID,
