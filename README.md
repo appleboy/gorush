@@ -93,7 +93,7 @@ REST requests are enqueued (local channel, NSQ, NATS, or Redis) and consumed by 
 | [Installation](docs/installation.md)          | Install script, binaries, Homebrew, `go install`, source, Docker   |
 | [Configuration](docs/configuration.md)        | Basic and full YAML configuration                                  |
 | [Command Line Usage](docs/cli.md)             | Starting the server, sending from the CLI, all CLI options         |
-| [Web API](docs/api.md)                        | Endpoints, examples, statistics, request parameters, response body |
+| <a id="web-api"></a>[Web API](docs/api.md)    | Endpoints, examples, statistics, request parameters, response body |
 | [iOS Example](docs/platforms/ios.md)          | APNS request examples                                              |
 | [Android Example](docs/platforms/android.md)  | FCM request examples, FID targeting, migrating to `fids`           |
 | [Huawei Example](docs/platforms/huawei.md)    | HMS request examples                                               |
